@@ -52,7 +52,7 @@ def main():
     repos=source.public_repositories()
     evidence=[(r,source.collect_evidence(r)) for r in repos]
     active=sorted([(r,e) for r,e in evidence if e["commits"]],key=lambda pair:(pair[1]["commits"][0].get("research_score",0),pair[1]["commits"][0].get("author_date","")),reverse=True)
-    if active:
+    if active and active[0][1]["commits"][0].get("research_score",0)>=3:
         r,e=active[0]; c=e["commits"][0]
         score=c.get("research_score",0)
         focus=f"{r['name']}: {c['message']}"; paths=", ".join(c["files"][:6]) or "not exposed"
@@ -109,8 +109,8 @@ def main():
           "Remove confidential, employer, customer and security-sensitive information.",
           "Publish manually only after your own review. This workflow never publishes or schedules."])])
     master=[("Method",[
-      "Dynamically discovered public repositories; excluded archived repositories and forks.",
-      "Read descriptions, language metadata, README context, up to three recent commits, changed paths, aggregate diff statistics, and available textual patch excerpts.",
+      "Dynamically discovered public repositories; excluded archived repositories and forks.",\n      "Commit candidates are ranked by a transparent file-type and message-keyword heuristic (0–8); this is triage, not a measure of engineering quality.",\n      "If the strongest candidate scores below 3/8, the platform outputs are explicitly withheld as publishable drafts and become research prompts only.",
+      "Read descriptions, language metadata, README context, up to eight recent commits, changed paths, aggregate diff statistics, and available textual patch excerpts.",
       "Public repository reads are unauthenticated. The Actions token is reserved for writing the review issue in this central repository.",
       "This is evidence gathering, not an independent code audit, test run, benchmark, security review or proof of production impact. Private repositories are not scanned."]),
       ("Top research signal",[focus,"Changed paths: "+paths,f"Diff statistics: +{diff_stats.get('additions',0)} / -{diff_stats.get('deletions',0)} lines","Repository context: "+repo_context,link]),
