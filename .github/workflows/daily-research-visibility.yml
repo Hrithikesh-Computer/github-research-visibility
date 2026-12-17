@@ -1,0 +1,43 @@
+name: Daily research visibility PDFs
+
+on:
+  schedule:
+    - cron: "37 4 * * *" # 10:07 AM Asia/Kolkata (UTC+05:30)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: daily-research-visibility
+  cancel-in-progress: false
+
+jobs:
+  generate-daily-pdfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out report generator
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PDF dependency
+        run: python -m pip install --disable-pip-version-check reportlab
+      - name: Validate generator syntax
+        run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py
+      - name: Generate daily report and PDFs
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: \${{ github.repository }}
+          GITHUB_OWNER: Hrithikesh-Computer
+        run: python scripts/generate_daily_pdfs.py
+      - name: Upload daily PDFs
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-research-visibility-pdfs
+          path: dist/reports/*.pdf
+          if-no-files-found: error
+          retention-days: 30
