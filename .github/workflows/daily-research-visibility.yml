@@ -26,12 +26,16 @@ jobs:
           python-version: "3.12"
       - name: Install PDF dependency
         run: python -m pip install --disable-pip-version-check reportlab
+      - name: Verify GitHub token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api /user --jq .login
       - name: Validate generator syntax
         run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py
       - name: Generate daily report and PDFs
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_OWNER: Hrithikesh-Computer
         run: python scripts/generate_daily_pdfs.py
       - name: Upload daily PDFs
