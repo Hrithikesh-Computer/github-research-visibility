@@ -1,60 +1,49 @@
 # GitHub Research Visibility
 
-A weekly, evidence-led workflow for turning activity across all accessible public GitHub repositories for the configured owner into a human-reviewed research visibility packet.
+A daily, evidence-led workflow that turns activity across eligible public GitHub repositories into a master research report and platform-specific PDF drafts for manual publishing.
 
-## What it does
+## Daily deliverables
 
-- Discovers public repositories dynamically at run time; excludes archived repositories and forks.
-- Reads repository descriptions, primary language metadata, README context, and up to three recent commits per repository.
-- Retrieves changed file paths and available commit diff excerpts, then links the underlying source evidence.
-- Creates one weekly GitHub issue with repository-level evidence and tailored starting drafts for LinkedIn, X, Instagram, DEV/Hashnode, and Threads.
-- Keeps claims conservative: repository metadata and diffs are evidence to inspect, not proof of tests passing, production deployment, business impact, or correctness.
+Each successful daily run creates six PDFs:
+- Master research report
+- LinkedIn post draft
+- X thread draft
+- Instagram carousel outline and caption
+- DEV / Hashnode article draft structure
+- Threads research note
+
+The PDFs are uploaded to the GitHub Actions run as the daily-research-visibility-pdfs artifact and retained for 30 days. A daily GitHub issue provides an index and repository inventory.
 
 ## Schedule
 
-GitHub Actions runs every Monday at **04:37 UTC (10:07 India Standard Time)**. You can also run it manually from the Actions tab using **Run workflow**.
+The daily workflow runs at **10:07 AM India Standard Time** (04:37 UTC). Run it manually from Actions using **Run workflow**. Scheduled workflows execute from the default branch, so keep the workflow on main.
 
-Scheduled workflows are evaluated from the repository's default branch. Keep the workflow file on `main`.
+## Research coverage and limitations
 
-## Setup and permissions
+The scan dynamically discovers public repositories for the configured owner, excluding archived repositories and forks. It reads descriptions, language metadata, README context, and up to three recent commits with changed paths. It does not execute code or tests, run benchmarks, perform an independent code/security audit, or establish production impact. Drafts are editorial starting points and require author verification.
 
-The workflow uses the automatically provided `GITHUB_TOKEN`; no external AI API key or social-platform credential is required.
+## Posting-time experiments (IST)
 
-The workflow declares only:
-- `contents: read` to check out this repository.
-- `issues: write` to create the review issue.
+- LinkedIn: Tuesday–Thursday, 4:00 PM
+- X: Tuesday–Thursday, 8:30 PM; also compare a weekday morning slot
+- Instagram: Thursday and Saturday, 7:30 PM
+- DEV / Hashnode: Tuesday or Wednesday, 4:00 PM
+- Threads: Thursday and Sunday, 8:30 PM
 
-The public repository inventory is fetched from GitHub's public REST API. The token is not used to access private repositories. The scan is capped at 1,000 discovered repositories per run to avoid runaway pagination.
+These are broad benchmark-based hypotheses, not account-specific facts. Test for 4–6 weeks and adjust using each account's own analytics. Do not post every daily draft automatically; choose the strongest research signal and stagger adaptations.
 
-## Review quality and limitations
+## Toolchain
 
-The generator reads README files, GitHub language metadata, recent commit metadata, changed paths, and available patch excerpts. GitHub may omit patches for large or binary files. The report is an evidence-gathering and editorial aid—not an AI code reviewer, security audit, test runner, benchmark, or independent verification of claims. Drafts deliberately ask the author to add problem context, trade-offs, and validation rather than inventing those details.
+- GitHub Actions for daily execution.
+- GitHub REST API for public repository evidence.
+- Python and ReportLab for PDF generation.
+- GitHub Actions artifacts for downloadable reports.
+- Native social analytics for account-level timing and performance.
 
-Before approving a draft:
-1. Open the source commit and changed files.
-2. Verify the technical interpretation against the actual implementation.
-3. Add test or benchmark results only if they were actually run.
-4. Remove confidential, customer, employer, or security-sensitive details.
-5. Confirm that every claim is appropriate for public release.
+No paid scheduler or social account integration is required for this manual-publishing workflow.
 
-## Approval and publishing boundary
+## Publishing safety
 
-**This project does not publish, schedule, or send anything.** The weekly issue is an editorial review packet only. Checking its approval boxes or commenting does not trigger publishing. Social accounts are not connected by this repository.
+**This workflow only generates PDFs and a GitHub review issue. It does not publish, schedule, or connect social accounts.** No social credentials are used. Review source links, technical claims, and confidentiality before manually posting.
 
-If publishing is ever added, it must be a separate workflow with explicit approval for the specific content and destination. Do not add social credentials to this draft-only workflow.
-
-## Publishing operations
-
-See [PUBLISHING_RUNBOOK.md](PUBLISHING_RUNBOOK.md) for the per-platform workflow, account connection limitations, explicit approval rules, and performance tracking. The GitHub workflow remains draft-only; it never publishes or schedules social content.
-
-## First-run verification
-
-1. Open the **Actions** tab and confirm that **Weekly research visibility** is listed.
-2. Use **Run workflow** to start a manual test.
-3. Confirm the run succeeds.
-4. Open **Issues** and inspect the generated review packet and source evidence links.
-
-## Repository structure
-
-- `.github/workflows/weekly-research-visibility.yml` — scheduled and manual workflow.
-- `scripts/generate_visibility_report.py` — public repository discovery, README/commit evidence collection, and review-issue generation.
+See PUBLISHING_RUNBOOK.md for the operating process and measurement guidance.
