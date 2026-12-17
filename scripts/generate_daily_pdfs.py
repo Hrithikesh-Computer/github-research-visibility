@@ -56,38 +56,49 @@ def main():
         r,e=active[0]; c=e["commits"][0]
         focus=f"{r['name']}: {c['message']}"; paths=", ".join(c["files"][:6]) or "not exposed"
         proof=c["url"]
+        diff_items=[f"{p['filename']} [{p['status']}]: {p['patch'][:900]}" for p in c.get("patches",[]) if p.get("patch")]
+        evidence_items=diff_items[:4] or ["GitHub did not expose a textual patch for this commit. Inspect the source commit directly."]
+        repo_context=(e.get("readme") or r.get("description") or "No repository context was available.")[:1000]
+        diff_stats=c.get("stats") or {}
     else:
         focus="No recent commit evidence found"; paths="not available"; proof=""
+        evidence_items=["No diff evidence was available in this scan."]
+        repo_context="No repository context was available."
+        diff_stats={}
     stamp=f"Generated {now.strftime('%d %b %Y, %I:%M %p IST')} | {len(repos)} public repositories scanned"
     link=("link","Open source commit",proof) if proof else "No source commit URL was available."
     platform=[
       ("linkedin","LinkedIn research post","Test Tue–Thu at 4:00 PM IST.",[
-        f"This research note comes from recent public work: {focus}.",
-        f"The visible change touches: {paths}.",
-        "Add first-hand context: the problem, constraints, alternatives, design rationale and validation actually performed.",
-        "Do not imply production impact or test results without evidence.",link,
-        "Discussion prompt: What evidence would you want before trusting this design in production?"]),
+        f"Research note: {focus}.",f"Repository context: {repo_context}",
+        f"The latest visible change touches {paths}. The available diff reports +{diff_stats.get('additions',0)} / -{diff_stats.get('deletions',0)} lines; this describes change size, not impact.",
+        "What I am examining: what changed, which contract or behaviour the change affects, and what evidence is needed before drawing conclusions.",
+        "The source diff is the starting evidence. The problem statement, motivation, alternatives, and validation must be confirmed by the author before publication.",
+        "I avoid treating a commit message, line count, or filename as proof of correctness or production impact.",link,
+        "Question for practitioners: what test or invariant would you require before trusting a change like this?"]),
       ("x","X technical thread","Test Tue–Thu at 8:30 PM IST; compare one weekday morning slot.",[
-        f"1/ A small engineering research note: {focus}.",
-        f"2/ The visible change touches {paths}.",
-        "3/ Explain the problem, constraints, trade-offs and validation. A commit message alone does not establish these.",
-        "4/ Keep evidence and unknowns visible; do not overstate outcomes.",link]),
+        f"1/ Engineering research note: {focus}.",f"2/ Context: {repo_context}",f"3/ The commit touches {paths}.",
+        f"4/ Diff size: +{diff_stats.get('additions',0)} / -{diff_stats.get('deletions',0)} lines. Size is not a quality metric.",
+        "5/ The useful questions are: what behaviour changed, what contract must hold, and what regression would matter?",
+        "6/ Verify the implementation and tests before claiming a result. A diff alone does not establish correctness.",link]),
       ("instagram","Instagram carousel","Test Thu/Sat at 7:30 PM IST; consult follower active-time insights.",[
-        "Slide 1 — Problem: explain the actual user or system pain.",
-        "Slide 2 — Constraint: show the technical constraint and source.",
-        f"Slide 3 — Change: {focus}.",
-        "Slide 4 — Trade-off: explain an alternative and why it was not selected.",
-        "Slide 5 — Evidence: show verified tests or measurements, or explicitly state that validation is not documented.",
-        "Caption: add source links and verify every claim. This is a slide outline, not finished artwork.",link]),
+        "Slide 1 — Research question: what should a reliable system guarantee?",
+        f"Slide 2 — Context: {repo_context}",f"Slide 3 — Observed change: {focus}.",
+        f"Slide 4 — Source evidence: {paths}.",
+        f"Slide 5 — Diff size: +{diff_stats.get('additions',0)} / -{diff_stats.get('deletions',0)} lines; this is change volume, not measured impact.",
+        "Slide 6 — What remains to verify: behaviour, edge cases, regression tests, and operational consequences.",
+        "Caption: This carousel is based on a public commit. The source does not by itself prove the motivation, correctness, or production outcome.",link]),
       ("dev-hashnode","DEV / Hashnode article","Test Tue/Wed at 4:00 PM IST; prioritize technical completeness.",[
-        f"Working title: {focus} — problem, implementation and evidence.",
-        "Sections: context and problem; implementation details; design decisions and trade-offs; validation actually performed; limitations and next questions.",
-        f"Investigate changed paths: {paths}.",
-        "Author must supply rationale, alternatives and first-hand validation. The scan does not run tests or benchmarks.",link]),
+        f"Working title: {focus} — reading an engineering change through its evidence.",
+        f"Repository context: {repo_context}",f"Observed scope: {paths}. Diff size: +{diff_stats.get('additions',0)} / -{diff_stats.get('deletions',0)} lines.",
+        "Article draft: Start with the engineering question and why the property matters. Describe only the behaviour visible in the linked diff, then walk through the relevant files and the contract each change appears to touch.",
+        "Next, explain failure modes and alternatives from first-hand design context. Do not invent motivation or claim an alternative was evaluated unless documented.",
+        "Validation section: list exact tests, commands, fixtures, or benchmarks actually run. If repository evidence does not show them, say validation is not established by this scan.",
+        "Close with limitations, unresolved questions, and links to the source commit. Expand only after author verification.",link]),
       ("threads","Threads research note","Test Thu/Sun at 8:30 PM IST; compare weekday morning activity.",[
-        f"Research note from recent public GitHub activity: {focus}.",
-        f"The visible change touches {paths}, but the useful explanation is the problem, trade-off and validation behind it.",
-        "Keep evidence and unknowns visible rather than overstating what a commit proves.",link])
+        f"Research note: {focus}.",f"The repository context: {repo_context}",
+        f"The visible change touches {paths}. That's a useful lead, not a complete explanation.",
+        "The questions worth documenting are the intended invariant, edge cases, and regression evidence.",
+        "I am keeping the distinction clear between what the public diff shows and what still needs author verification.",link])
     ]
     OUT.mkdir(parents=True,exist_ok=True)
     for slug,title,timing,content in platform:
@@ -98,9 +109,11 @@ def main():
           "Publish manually only after your own review. This workflow never publishes or schedules."])])
     master=[("Method",[
       "Dynamically discovered public repositories; excluded archived repositories and forks.",
-      "Read descriptions, language metadata, README context and up to three recent commits with changed paths.",
+      "Read descriptions, language metadata, README context, up to three recent commits, changed paths, aggregate diff statistics, and available textual patch excerpts.",
+      "Public repository reads are unauthenticated. The Actions token is reserved for writing the review issue in this central repository.",
       "This is evidence gathering, not an independent code audit, test run, benchmark, security review or proof of production impact. Private repositories are not scanned."]),
-      ("Top research signal",[focus,"Changed paths: "+paths,link])]
+      ("Top research signal",[focus,"Changed paths: "+paths,f"Diff statistics: +{diff_stats.get('additions',0)} / -{diff_stats.get('deletions',0)} lines","Repository context: "+repo_context,link]),
+      ("Available source diff excerpts",evidence_items)]
     for repo,ev in evidence:
         master.append((repo["full_name"],[
           repo.get("description") or "No repository description.",
@@ -111,7 +124,7 @@ def main():
     master.append(("Platform PDFs",[f"{title}: {day}-{slug}.pdf" for slug,title,_,_ in platform]))
     master.append(("Publishing safety",["All copy is an editorial starting point. Verify claims, links and confidentiality. No social account is connected; no publishing or scheduling occurs."]))
     render(OUT/f"{day}-master-research-report.pdf","Daily GitHub research visibility report",stamp,master)
-    issue_body="\n".join([f"# Daily research visibility report — {day}","",f"Scanned {len(repos)} public, non-archived, non-fork repositories.",f"Primary signal: {focus}.","","Download the daily-research-visibility-pdfs artifact from this workflow run. It contains the master PDF and five platform-specific PDFs (30-day retention).","","## Timing experiments (IST)","- LinkedIn: Tue–Thu, 4:00 PM","- X: Tue–Thu, 8:30 PM; compare weekday morning","- Instagram: Thu/Sat, 7:30 PM","- DEV / Hashnode: Tue/Wed, 4:00 PM","- Threads: Thu/Sun, 8:30 PM","","These are benchmark hypotheses, not account-specific facts. Test for 4–6 weeks using native analytics. This scan does not run code, tests, benchmarks or independent AI source review.","","**Manual publishing only. This workflow does not publish, schedule or connect social accounts.**"])
+    issue_body="\\n".join([f"# Daily research visibility report — {day}","","Scanned {len(repos)} public, non-archived, non-fork repositories.",f"Primary signal: {focus}.",f"Source commit: {proof or 'not available'}.","","Download the daily-research-visibility-pdfs artifact from this workflow run. It contains the master PDF and five platform-specific PDFs (30-day retention).","","## Approval checklist — manual only","- [ ] Approve LinkedIn draft","- [ ] Approve X thread","- [ ] Approve Instagram carousel","- [ ] Approve DEV / Hashnode article","- [ ] Approve Threads note","- [ ] Confirm source links and claims","- [ ] Confirm no confidential or employer-sensitive information","","Checking a box records your review only. It does not publish or schedule anything. This workflow does not read approval checkboxes or trigger external posting.","","## Timing experiments (IST)","- LinkedIn: Tue–Thu, 4:00 PM","- X: Tue–Thu, 8:30 PM; compare weekday morning","- Instagram: Thu/Sat, 7:30 PM","- DEV / Hashnode: Tue/Wed, 4:00 PM","- Threads: Thu/Sun, 8:30 PM","","These are benchmark hypotheses, not account-specific facts. Test for 4–6 weeks using native analytics. This scan does not run code, tests, benchmarks or independent AI source review.","","**Manual publishing only. No social account is connected; no publishing or scheduling occurs.**"])
     title=f"Daily research visibility report — {day}"
     existing=source.api(f"/repos/{source.CENTRAL}/issues?state=all&per_page=100") or []
     prior=next((i for i in existing if i.get("title")==title),None)
