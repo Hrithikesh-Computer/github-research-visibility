@@ -51,10 +51,23 @@ def readme_for(repo):
     try: return base64.b64decode(data["content"]).decode("utf-8","replace")
     except (ValueError,KeyError): return ""
 
+def score_commit(files, message=""):
+    """Heuristic triage only; never a measure of correctness or impact."""
+    paths=[(p or "").lower() for p in files]
+    if not paths: return 0
+    code_ext=(".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".cpp", ".c", ".cs", ".rb", ".php", ".sh")
+    code=sum(any(p.endswith(ext) for ext in code_ext) for p in paths)
+    tests=sum(("test" in p or "spec" in p) for p in paths)
+    config=sum(any(k in p for k in ("workflow", "docker", "pyproject", "requirements", "package.json", "config", "\.ya?ml")) for p in paths)
+    docs=sum(any(k in p for k in ("readme", "docs/", ".md", "\.rst")) for p in paths)
+    score=min(8, code*2 + min(tests,2) + min(config,1) - (2 if docs and not code and not tests and not config else 0))
+    if re.search(r"(fix|security|regression|retry|timeout|race|memory|latency|reliab|schema|validation|invariant|contract)",message,re.I): score=min(8,score+1)
+    return max(0,score)
+
 def collect_evidence(repo):
     full=repo["full_name"]
     languages=public_api(f"/repos/{full}/languages") or {}
-    commits=public_api(f"/repos/{full}/commits?per_page=3") or []
+    commits=public_api(f"/repos/{full}/commits?per_page=8") or []
     records=[]
     for item in commits[:3]:
         sha=item.get("sha")
@@ -65,7 +78,8 @@ def collect_evidence(repo):
         files=detail.get("files") or []
         names=[x.get("filename","") for x in files if x.get("filename")]
         patches=[{"filename":x.get("filename",""),"status":x.get("status","modified"),"additions":x.get("additions",0),"deletions":x.get("deletions",0),"patch":(x.get("patch") or "")[:1800]} for x in files[:10]]
-        records.append({"sha":sha,"message":message,"url":item.get("html_url",""),"files":names[:16],"patches":patches,"stats":detail.get("stats") or {},"author_date":commit.get("author",{}).get("date","")})
+        records.append({"sha":sha,"message":message,"url":item.get("html_url",""),"files":names[:16],"patches":patches,"stats":detail.get("stats") or {},"author_date":commit.get("author",{}).get("date",""),"research_score":score_commit(names,message)})
+    records.sort(key=lambda x:(x["research_score"],x.get("author_date","")),reverse=True)
     return {"languages":sorted(languages,key=languages.get,reverse=True)[:6],"readme":clean_text(readme_for(repo),4200),"commits":records}
 
 def main():
