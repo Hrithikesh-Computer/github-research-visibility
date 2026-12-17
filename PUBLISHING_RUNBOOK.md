@@ -1,45 +1,36 @@
-# Publishing and approval runbook
+# Daily research visibility and manual publishing runbook
 
-This repository generates a research review packet. It is deliberately not a publishing service. The weekly GitHub Actions workflow has no social credentials and cannot publish or schedule content.
+## Daily process
 
-## Weekly operating cycle
+1. GitHub Actions runs daily at 10:07 AM IST, or can be started manually.
+2. It scans eligible public repositories and gathers README, language, commit and changed-path evidence.
+3. It creates six PDFs: one master report and one each for LinkedIn, X, Instagram, DEV/Hashnode and Threads.
+4. Download the daily-research-visibility-pdfs artifact from the completed workflow run. Artifacts are retained for 30 days.
+5. Open source links and verify technical interpretation, context, rationale, trade-offs and validation.
+6. Manually publish only content you consider accurate and worthwhile. The automation cannot publish or schedule posts.
 
-1. **Generate:** GitHub Actions runs Monday at 10:07 IST, or a maintainer starts it manually.
-2. **Inspect:** Open the weekly issue and follow its README, commit, changed-path, and diff links.
-3. **Fact-check:** Confirm the problem, technical mechanism, trade-offs, tests, and outcomes against the source. The generator does not run tests or infer production impact.
-4. **Edit per channel:** Do not copy one identical post everywhere. Keep LinkedIn explanatory, X concise and threaded, Instagram visual and carousel-led, Threads conversational, and DEV/Hashnode long-form and technically complete.
-5. **Approve explicitly:** Approve each platform's final text and destination separately. GitHub issue checkboxes are editorial tracking only; they do not authorize or trigger publication.
-6. **Publish separately:** Use an authorized publishing integration only after the exact final draft and destination have been shown to the author and the author explicitly approves that version.
-7. **Record:** Add the final post URL and publication date to the issue. Record performance metrics at a consistent age (for example, 7 days and 28 days).
+## Initial publishing-time experiments (IST)
 
-## Platform coverage
+| Platform | Days | Starting time | Experiment |
+|---|---|---:|---|
+| LinkedIn | Tue–Thu | 4:00 PM | Research posts; compare Wednesday 4 PM with other midweek slots |
+| X | Tue–Thu | 8:30 PM | Compare evening with one weekday morning slot |
+| Instagram | Thu, Sat | 7:30 PM | Carousel posts; inspect follower active-time insights |
+| DEV / Hashnode | Tue, Wed | 4:00 PM | Long-form technical article; measure reads and meaningful responses |
+| Threads | Thu, Sun | 8:30 PM | Research notes; compare with weekday morning |
 
-| Platform | Current path | Notes |
-|---|---|---|
-| LinkedIn | Prepare draft; publish through an authorized provider or manually | The current vidIQ social connection flow does not offer a new LinkedIn OAuth connection. |
-| X | vidIQ social publishing after account connection | Re-check character limits, links, and account permissions. |
-| Instagram | vidIQ social publishing after account connection | Carousel artwork must be prepared as media assets; text alone is not a carousel. |
-| Threads | vidIQ social publishing after account connection | Review the platform-specific copy and media. |
-| DEV / Hashnode | Prepare article in Markdown; publish manually in the platform editor | No connected DEV/Hashnode publishing integration is configured in this project. |
+These are starting hypotheses from broad 2026 timing research. They are not guaranteed best times for this account. Avoid publishing the same item on every platform at once; stagger adaptations over several days.
 
-## Non-negotiable approval gate
+## Measurement plan
 
-- A checkbox, prior approval of a different draft, or a request to build the system is **not** approval to publish.
-- Approval must identify the exact platform, account/destination, content version, media, and timing.
-- If any of those change after approval, show the revised draft and obtain approval again.
-- Never publish employer, customer, confidential, security-sensitive, or private-repository information.
-- Never claim a test, benchmark, deployment, or business outcome unless there is direct evidence and the author confirms it.
+Run a 4–6 week experiment. For every manually published post, record platform/account, exact publish date/time in IST, post URL and content version, format/topic, impressions or reach, engagements, replies, saves/shares, link clicks and GitHub traffic where available. Compare posts at the same age (for example, 7 and 28 days) and compare each platform with its own baseline.
 
-## Current connection status
+Use native account analytics as the primary source. Instagram Professional Dashboard provides audience activity and post-level insights. Buffer or Metricool are optional cross-platform reporting tools; neither is required to generate or publish these PDFs.
 
-Social accounts are not considered connected until the provider's authorization flow has been completed and the account is confirmed by a fresh account-list check. Never store passwords, OAuth links, or social tokens in this repository or a GitHub issue.
+## Quality and safety gate
 
-## Performance review
-
-For each published item, record:
-- platform, account, URL, publish timestamp, and content version;
-- impressions/reach, engagements, comments, saves/shares, link clicks where available;
-- GitHub profile/repository traffic changes where available;
-- 7-day and 28-day results, with platform definitions kept separate.
-
-Compare posts against the account's own baseline. Do not compare raw impressions across platforms as if they were equivalent.
+- A commit message is not proof of implementation quality or impact.
+- Do not claim tests, benchmarks, deployment or business outcomes unless verified.
+- Remove confidential, employer, customer and security-sensitive details.
+- Treat all generated content as a draft requiring human fact-checking.
+- No social credentials, automatic publishing or scheduling are part of this repository.
