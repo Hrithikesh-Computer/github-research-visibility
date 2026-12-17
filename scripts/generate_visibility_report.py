@@ -133,9 +133,13 @@ def main():
     ]
     title=f"Weekly research visibility review — {today}"
     existing=api(f"/repos/{CENTRAL}/issues?state=all&per_page=100") or []
-    if any(i.get("title")==title for i in existing):
-        print(f"Review issue already exists: {title}"); return
-    issue=api(f"/repos/{CENTRAL}/issues",method="POST",payload={"title":title,"body":"\n".join(lines)})
-    print(f"Created review issue: {issue.get('html_url')}")
+    body="\n".join(lines)
+    prior=next((i for i in existing if i.get("title")==title),None)
+    if prior:
+        issue=api(f"/repos/{CENTRAL}/issues/{prior['number']}",method="PATCH",payload={"body":body})
+        print(f"Updated review issue: {issue.get('html_url')}")
+    else:
+        issue=api(f"/repos/{CENTRAL}/issues",method="POST",payload={"title":title,"body":body})
+        print(f"Created review issue: {issue.get('html_url')}")
 
 if __name__=="__main__": main()
