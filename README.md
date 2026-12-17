@@ -43,6 +43,10 @@ Before approving a draft:
 
 If publishing is ever added, it must be a separate workflow with explicit approval for the specific content and destination. Do not add social credentials to this draft-only workflow.
 
+## Publishing operations
+
+See [PUBLISHING_RUNBOOK.md](PUBLISHING_RUNBOOK.md) for the per-platform workflow, account connection limitations, explicit approval rules, and performance tracking. The GitHub workflow remains draft-only; it never publishes or schedules social content.
+
 ## First-run verification
 
 1. Open the **Actions** tab and confirm that **Weekly research visibility** is listed.
