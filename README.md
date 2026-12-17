@@ -4,7 +4,7 @@ A daily, evidence-led workflow that turns activity across eligible public GitHub
 
 ## Daily deliverables
 
-Each successful daily run creates six PDFs:
+Each successful daily run creates six PDFs using public repository metadata, README context, recent commit details, changed paths, aggregate diff statistics, and available textual diff excerpts:
 - Master research report
 - LinkedIn post draft
 - X thread draft
@@ -12,7 +12,7 @@ Each successful daily run creates six PDFs:
 - DEV / Hashnode article draft structure
 - Threads research note
 
-The PDFs are uploaded to the GitHub Actions run as the daily-research-visibility-pdfs artifact and retained for 30 days. A daily GitHub issue provides an index and repository inventory.
+The PDFs are uploaded to the GitHub Actions run as the daily-research-visibility-pdfs artifact and retained for 30 days. A daily GitHub issue provides an index, source commit reference, and per-platform manual approval checklist. Checking boxes records review only and never triggers publishing or scheduling.
 
 ## Schedule
 
@@ -20,7 +20,7 @@ The daily workflow runs at **10:07 AM India Standard Time** (04:37 UTC). Run it 
 
 ## Research coverage and limitations
 
-The scan dynamically discovers public repositories for the configured owner, excluding archived repositories and forks. It reads descriptions, language metadata, README context, and up to three recent commits with changed paths. It does not execute code or tests, run benchmarks, perform an independent code/security audit, or establish production impact. Drafts are editorial starting points and require author verification.
+The scan dynamically discovers public repositories for the configured owner, excluding archived repositories and forks. It reads descriptions, language metadata, README context, up to three recent commits, changed paths, aggregate diff statistics, and available textual diff excerpts. Public repository reads are unauthenticated; the Actions token is reserved for writing the review issue in this central repository. GitHub may omit patches for large or binary files. It does not execute code or tests, run benchmarks, perform an independent code/security audit, or establish production impact. Drafts are editorial starting points and require author verification.
 
 ## Posting-time experiments (IST)
 
