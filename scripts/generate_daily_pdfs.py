@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
@@ -25,17 +26,20 @@ if Path(regular).exists() and Path(bold).exists():
 def esc(value):
     return html.escape(str(value or "")).replace("\n","<br/>")
 
+def style(name, **kwargs):
+    return ParagraphStyle(name, **kwargs)
+
 def render(path,title,subtitle,sections):
-    story=[Paragraph(esc(title),{"fontName":BOLD,"fontSize":20,"leading":25,"textColor":colors.HexColor("#172554"),"spaceAfter":8}),
-           Paragraph(esc(subtitle),{"fontName":FONT,"fontSize":8,"leading":11,"textColor":colors.HexColor("#475569"),"spaceAfter":12})]
+    story=[Paragraph(esc(title),style("TitleCustom",fontName=BOLD,fontSize=20,leading=25,textColor=colors.HexColor("#172554"),spaceAfter=8)),
+           Paragraph(esc(subtitle),style("SubtitleCustom",fontName=FONT,fontSize=8,leading=11,textColor=colors.HexColor("#475569"),spaceAfter=12))]
     for heading,items in sections:
-        story.append(Paragraph(esc(heading),{"fontName":BOLD,"fontSize":13,"leading":17,"textColor":colors.HexColor("#1e3a8a"),"spaceBefore":10,"spaceAfter":5}))
+        story.append(Paragraph(esc(heading),style("SectionCustom",fontName=BOLD,fontSize=13,leading=17,textColor=colors.HexColor("#1e3a8a"),spaceBefore=10,spaceAfter=5)))
         for item in items:
             if isinstance(item,tuple) and item[0]=="link":
-                story.append(Paragraph('<link href="'+esc(item[2])+'" color="#1d4ed8">'+esc(item[1])+'</link>',{"fontName":FONT,"fontSize":8.5,"leading":12,"spaceAfter":5}))
+                story.append(Paragraph('<link href="'+esc(item[2])+'" color="#1d4ed8">'+esc(item[1])+'</link>',style("LinkCustom",fontName=FONT,fontSize=8.5,leading=12,spaceAfter=5)))
             else:
                 text=item[1] if isinstance(item,tuple) else item
-                story.append(Paragraph(esc(text),{"fontName":FONT,"fontSize":8.5,"leading":12,"spaceAfter":5}))
+                story.append(Paragraph(esc(text),style("BodyCustom",fontName=FONT,fontSize=8.5,leading=12,spaceAfter=5)))
     def footer(canvas,doc):
         canvas.saveState(); canvas.setFont("Helvetica",7); canvas.setFillColor(colors.HexColor("#64748b"))
         canvas.drawString(18*mm,10*mm,"GitHub Research Visibility | Draft only — not approved or published")
