@@ -3,7 +3,7 @@
 import base64, datetime as dt, json, os, re, urllib.error, urllib.parse, urllib.request
 
 TOKEN=os.environ.get("GITHUB_TOKEN","")
-CENTRAL=os.environ["GITHUB_REPOSITORY"]
+CENTRAL=os.environ.get("GITHUB_REPOSITORY","local/test")
 OWNER=os.environ.get("GITHUB_OWNER",CENTRAL.split("/")[0])
 API="https://api.github.com"
 BASE_HEADERS={"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"github-research-visibility"}
@@ -71,7 +71,7 @@ def collect_evidence(repo):
     languages=public_api(f"/repos/{full}/languages") or {}
     commits=public_api(f"/repos/{full}/commits?per_page=8") or []
     records=[]
-    for item in commits[:3]:
+    for item in commits[:8]:
         sha=item.get("sha")
         if not sha: continue
         detail=public_api(f"/repos/{full}/commits/{sha}") or {}
@@ -89,7 +89,7 @@ def main():
     repos=public_repositories()
     researched=[(r,collect_evidence(r)) for r in repos]
     active=[(r,e) for r,e in researched if e["commits"]][:3]
-    lines=[f"# Weekly GitHub research visibility review — {today}","",f"Discovered **{len(repos)} non-archived, non-fork public repositories** for **{OWNER}**.","Public repository discovery and evidence reads are unauthenticated; the Actions token is used only to write this private repository issue.","The scan reads language metadata, README context, up to three recent commits, changed paths, aggregate stats, and available patch excerpts.","GitHub may omit patches for large/binary files. This is evidence gathering, not an independent audit, test run, benchmark, or proof of production impact.","","## Research signals"]
+    lines=[f"# Weekly GitHub research visibility review — {today}","",f"Discovered **{len(repos)} non-archived, non-fork public repositories** for **{OWNER}**.","Public repository discovery and evidence reads are unauthenticated; the Actions token is used only to write this private repository issue.","The scan reads language metadata, README context, up to eight recent commits, changed paths, aggregate stats, and available patch excerpts.","GitHub may omit patches for large/binary files. This is evidence gathering, not an independent audit, test run, benchmark, or proof of production impact.","","## Research signals"]
     for repo,ev in active:
         c=ev["commits"][0]
         lines += [f"### {repo['full_name']}",f"- Commit: [{c['message']}]({c['url']})",f"- Changed paths: {', '.join(c['files']) or 'not exposed'}",f"- Diff stats: +{c['stats'].get('additions',0)} / -{c['stats'].get('deletions',0)}","- Available diff excerpts:"]
