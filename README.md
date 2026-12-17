@@ -1,14 +1,14 @@
 # GitHub Research Visibility
 
-A weekly, evidence-linked workflow for turning activity across your public GitHub repositories into a review packet for research-focused visibility.
+A weekly, evidence-led workflow for turning activity across all accessible public GitHub repositories for the configured owner into a human-reviewed research visibility packet.
 
 ## What it does
 
-- Discovers public repositories for the configured GitHub owner at run time.
-- Excludes archived repositories and forks.
-- Collects up to five recent commits per repository.
-- Creates one weekly GitHub issue with repository evidence and draft starting points for LinkedIn, X, Instagram, DEV/Hashnode, and Threads.
-- Keeps factual claims conservative: commit messages are evidence of repository activity, not proof of implementation outcomes.
+- Discovers public repositories dynamically at run time; excludes archived repositories and forks.
+- Reads repository descriptions, primary language metadata, README context, and up to three recent commits per repository.
+- Retrieves changed file paths and available commit diff excerpts, then links the underlying source evidence.
+- Creates one weekly GitHub issue with repository-level evidence and tailored starting drafts for LinkedIn, X, Instagram, DEV/Hashnode, and Threads.
+- Keeps claims conservative: repository metadata and diffs are evidence to inspect, not proof of tests passing, production deployment, business impact, or correctness.
 
 ## Schedule
 
@@ -24,28 +24,33 @@ The workflow declares only:
 - `contents: read` to check out this repository.
 - `issues: write` to create the review issue.
 
-The public repository inventory is fetched from GitHub's public REST API. The token is not used to access private repositories.
+The public repository inventory is fetched from GitHub's public REST API. The token is not used to access private repositories. The scan is capped at 1,000 discovered repositories per run to avoid runaway pagination.
+
+## Review quality and limitations
+
+The generator reads README files, GitHub language metadata, recent commit metadata, changed paths, and available patch excerpts. GitHub may omit patches for large or binary files. The report is an evidence-gathering and editorial aid—not an AI code reviewer, security audit, test runner, benchmark, or independent verification of claims. Drafts deliberately ask the author to add problem context, trade-offs, and validation rather than inventing those details.
+
+Before approving a draft:
+1. Open the source commit and changed files.
+2. Verify the technical interpretation against the actual implementation.
+3. Add test or benchmark results only if they were actually run.
+4. Remove confidential, customer, employer, or security-sensitive details.
+5. Confirm that every claim is appropriate for public release.
 
 ## Approval and publishing boundary
 
-**This project does not publish, schedule, or send anything.** The weekly issue is an editorial review packet only. Checking its approval boxes or commenting does not trigger a publish action.
+**This project does not publish, schedule, or send anything.** The weekly issue is an editorial review packet only. Checking its approval boxes or commenting does not trigger publishing. Social accounts are not connected by this repository.
 
-If publishing is ever added, it must be a separate workflow with explicit approval for the specific content and destination. Social accounts are not connected by this repository.
+If publishing is ever added, it must be a separate workflow with explicit approval for the specific content and destination. Do not add social credentials to this draft-only workflow.
 
 ## First-run verification
 
 1. Open the **Actions** tab and confirm that **Weekly research visibility** is listed.
 2. Use **Run workflow** to start a manual test.
 3. Confirm the run succeeds.
-4. Open **Issues** and inspect the generated review packet and evidence links.
-
-If Actions are disabled for the repository, enable them in the repository's Actions settings. No social credentials should be added for this draft-only workflow.
+4. Open **Issues** and inspect the generated review packet and source evidence links.
 
 ## Repository structure
 
 - `.github/workflows/weekly-research-visibility.yml` — scheduled and manual workflow.
-- `scripts/generate_visibility_report.py` — public-repository discovery and review-issue generation.
-
-## Scope
-
-This is a deterministic first version, not an AI content strategist. Drafts are templates seeded by recent commit messages; review and enrich them before using them. The current inventory endpoint returns up to 100 repositories per page and follows pagination.
+- `scripts/generate_visibility_report.py` — public repository discovery, README/commit evidence collection, and review-issue generation.
