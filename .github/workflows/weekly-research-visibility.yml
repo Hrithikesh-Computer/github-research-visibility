@@ -1,8 +1,6 @@
-name: Weekly research visibility
+name: Legacy weekly review (manual only)
 
 on:
-  schedule:
-    - cron: "37 4 * * 1" # Monday 10:07 IST
   workflow_dispatch:
 
 permissions:
