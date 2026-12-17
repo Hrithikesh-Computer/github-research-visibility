@@ -33,6 +33,8 @@ jobs:
         run: gh api "/repos/${GITHUB_REPOSITORY}" --jq .full_name
       - name: Validate generator syntax
         run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py
+      - name: Run research ranking tests
+        run: python -m unittest discover -s tests -v
       - name: Generate daily report and PDFs
         env:
           GITHUB_TOKEN: ${{ github.token }}
