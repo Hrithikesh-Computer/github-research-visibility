@@ -56,7 +56,7 @@ def collect_evidence(repo):
         files=detail.get("files") or []
         names=[x.get("filename","") for x in files if x.get("filename")]
         patches=[f"{x.get('filename')}: {(x.get('patch') or '')[:650]}" for x in files[:8] if x.get("patch")]
-        records.append({"message":message,"url":item.get("html_url",""),"files":names[:12],"patch":"\n".join(patches)[:2200]})
+        records.append({"sha":sha,"message":message,"url":item.get("html_url",""),"files":names[:12],"patch":"\n".join(patches)[:2200]})
     return {"languages":sorted(languages,key=languages.get,reverse=True)[:6],"readme":clean_text(readme_for(repo),3600),"commits":records}
 
 def evidence_block(repo,ev):
