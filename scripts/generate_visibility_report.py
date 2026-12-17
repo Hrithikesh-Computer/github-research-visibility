@@ -2,7 +2,7 @@
 """Collect public GitHub evidence; use the Actions token only for the private review issue."""
 import base64, datetime as dt, json, os, re, urllib.error, urllib.parse, urllib.request
 
-TOKEN=os.environ["GITHUB_TOKEN"]
+TOKEN=os.environ.get("GITHUB_TOKEN","")
 CENTRAL=os.environ["GITHUB_REPOSITORY"]
 OWNER=os.environ.get("GITHUB_OWNER",CENTRAL.split("/")[0])
 API="https://api.github.com"
@@ -25,6 +25,8 @@ def public_api(path):
 
 def api(path,method="GET",payload=None):
     """Authenticated calls are reserved for the central private repository."""
+    if not TOKEN:
+        raise RuntimeError("GITHUB_TOKEN is required for central issue creation/update")
     return request(path,AUTH_HEADERS,method,payload)
 
 def public_repositories():
