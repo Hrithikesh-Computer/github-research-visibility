@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Check out workflow
         uses: actions/checkout@v4
+      - name: Validate generator syntax
+        run: python -m py_compile scripts/generate_visibility_report.py
       - name: Generate evidence-backed review issue
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
