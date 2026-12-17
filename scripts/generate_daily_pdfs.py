@@ -109,7 +109,9 @@ def main():
           "Remove confidential, employer, customer and security-sensitive information.",
           "Publish manually only after your own review. This workflow never publishes or schedules."])])
     master=[("Method",[
-      "Dynamically discovered public repositories; excluded archived repositories and forks.",\n      "Commit candidates are ranked by a transparent file-type and message-keyword heuristic (0–8); this is triage, not a measure of engineering quality.",\n      "If the strongest candidate scores below 3/8, the platform outputs are explicitly withheld as publishable drafts and become research prompts only.",
+      "Dynamically discovered public repositories; excluded archived repositories and forks.",
+      "Commit candidates are ranked by a transparent file-type and message-keyword heuristic (0–8); this is triage, not a measure of engineering quality.",
+      "If the strongest candidate scores below 3/8, the platform outputs are explicitly withheld as publishable drafts and become research prompts only.",
       "Read descriptions, language metadata, README context, up to eight recent commits, changed paths, aggregate diff statistics, and available textual patch excerpts.",
       "Public repository reads are unauthenticated. The Actions token is reserved for writing the review issue in this central repository.",
       "This is evidence gathering, not an independent code audit, test run, benchmark, security review or proof of production impact. Private repositories are not scanned."]),
