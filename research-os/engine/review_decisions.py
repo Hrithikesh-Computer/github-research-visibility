@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import datetime as dt
 import re
 import tempfile
 from pathlib import Path
@@ -104,6 +105,10 @@ def ingest_review_export(
             raise ReviewDecisionError("Candidate page does not match the source review manifest")
         if item.get("source_id") != source_id:
             raise ReviewDecisionError("Decision source ID does not match manifest")
+        evidence_sha = item.get("evidence_sha256")
+        candidate_evidence_sha = candidate.get("evidence_sha256")
+        if evidence_sha != candidate_evidence_sha:
+            raise ReviewDecisionError("Decision evidence checksum does not match candidate")
         status = item.get("status")
         if status not in DECISIONS:
             raise ReviewDecisionError("Decision status must be approved or rejected")
@@ -118,6 +123,15 @@ def ingest_review_export(
             if old.get("status") == status and old.get("reviewer") == reviewer.strip() and old.get("notes") == notes.strip() and old.get("pdf_sha256") == pdf_sha:
                 continue
             raise ReviewDecisionError(f"Conflicting prior decision exists for {candidate_id}; use an explicit amendment workflow")
+        reviewed_at = item.get("reviewed_at")
+        if not isinstance(reviewed_at, str):
+            raise ReviewDecisionError("A valid review timestamp is required")
+        try:
+            parsed_time = dt.datetime.fromisoformat(reviewed_at.replace("Z", "+00:00"))
+            if parsed_time.tzinfo is None:
+                raise ValueError("timezone required")
+        except ValueError as exc:
+            raise ReviewDecisionError("Review timestamp must be ISO-8601 with timezone") from exc
         prepared.append({
             "schema_version": LEDGER_SCHEMA,
             "decision_id": "rd-" + hashlib.sha256((source_id + "|" + candidate_id + "|" + status + "|" + reviewer.strip() + "|" + notes.strip()).encode()).hexdigest()[:24],
@@ -128,7 +142,7 @@ def ingest_review_export(
             "status": status,
             "reviewer": reviewer.strip(),
             "notes": notes.strip(),
-            "reviewed_at": item.get("reviewed_at") if isinstance(item.get("reviewed_at"), str) else _utc_now(),
+            "reviewed_at": parsed_time.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
             "ingested_at": _utc_now(),
             "evidence_sha256": candidate.get("evidence_sha256"),
             "raw_row_sha256": hashlib.sha256(str(candidate.get("raw_row_text", "")).encode()).hexdigest(),
