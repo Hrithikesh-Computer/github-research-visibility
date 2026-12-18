@@ -137,18 +137,39 @@ def encode_mp3(wav_path, mp3_path):
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg: raise RuntimeError("FFmpeg is required to encode MP3")
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
-def build(config_path,state_dir,output_dir,api_key,generated_at=None,audio_fn=None,video_fn=None,mp3_fn=None):
+
+def kokoro_audio(text, model, voice, language, speed=1.0):
+    """Generate PCM16 mono audio locally with the open-weight Kokoro TTS model."""
+    try:
+        import numpy as np
+        from kokoro import KPipeline
+    except ImportError as exc:
+        raise RuntimeError("Kokoro is not installed. Install requirements-media.txt.") from exc
+    pipeline = KPipeline(lang_code=language)
+    chunks = []
+    for _graphemes, _phonemes, audio in pipeline(text, voice=voice, speed=float(speed)):
+        if hasattr(audio, "detach"):
+            audio = audio.detach().cpu().numpy()
+        samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if samples.size:
+            chunks.append(np.clip(samples, -1.0, 1.0))
+    if not chunks:
+        raise RuntimeError("Kokoro returned no audio")
+    pcm = np.concatenate(chunks)
+    return (np.clip(pcm, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+
+def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn=None,video_fn=None,mp3_fn=None):
     config=read_json(config_path)
     if config.get("schema_version")!=1: raise RuntimeError("Unsupported media config")
     policy=config.get("publishing",{})
     if policy.get("direct_publish") is not False or policy.get("social_scheduling") is not False: raise RuntimeError("Publishing forbidden")
     if policy.get("media_review_required") is not True: raise RuntimeError("Media review mandatory")
-    if not api_key: raise RuntimeError("OPENAI_API_KEY is required")
+    provider=config.get("provider", "openai_realtime")\n    if provider not in ("kokoro", "openai_realtime"): raise RuntimeError(f"Unsupported speech provider: {provider}")\n    if provider == "openai_realtime" and not api_key: raise RuntimeError("OPENAI_API_KEY is required for openai_realtime")
     generated_at=generated_at or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00","Z")
     state=Path(state_dir); out=Path(output_dir); content=state/"content"; assets=select_approved(state,config)
     media=state/"media"; media.mkdir(parents=True,exist_ok=True); manifest_path=media/"media_manifest.jsonl"; approvals_path=media/"media_approvals.jsonl"
     old_manifest=read_jsonl(manifest_path); old_approvals=read_jsonl(approvals_path); old_by_source={x["source_content_asset_id"]:x for x in old_manifest}; approvals_by_id={x["media_id"]:x for x in old_approvals}
-    out.mkdir(parents=True,exist_ok=True); audio_fn=audio_fn or realtime_audio; video_fn=video_fn or render_video; mp3_fn=mp3_fn or encode_mp3; generated=[]
+    out.mkdir(parents=True,exist_ok=True)\n    if audio_fn is None:\n        if provider == "kokoro":\n            audio_fn=lambda script,_key,_model,_voice,_instructions: kokoro_audio(script, config["model"], config["voice"], config.get("language", "a"), config.get("speed", 1.0))\n        else:\n            audio_fn=realtime_audio\n    video_fn=video_fn or render_video; mp3_fn=mp3_fn or encode_mp3; generated=[]
     for asset in assets:
         body_path=content/asset["body_file"]
         if not body_path.exists(): raise FileNotFoundError("Approved content body missing")
@@ -167,7 +188,7 @@ def build(config_path,state_dir,output_dir,api_key,generated_at=None,audio_fn=No
         atomic_write(vtt,vtt_text(script,duration(wav)).encode())
         with tempfile.TemporaryDirectory(prefix="media-render-") as tmp: video_fn(board,wav,mp4,config,tmp)
         rel=lambda p:str(p.relative_to(out))
-        record={"schema_version":1,"media_id":media_id,"source_content_asset_id":asset["asset_id"],"source_content_revision":asset["asset_revision"],"evidence_ids":sorted(asset["evidence_ids"]),"files":{"audio_mp3":rel(mp3),"video_mp4":rel(mp4),"transcript_txt":rel(directory/"transcript.txt"),"subtitles_vtt":rel(vtt),"storyboard_json":rel(directory/"storyboard.json")},"narration_sha256":script_hash,"audio_sha256":digest(mp3.read_bytes()),"video_sha256":digest(mp4.read_bytes()),"generated_at":generated_at,"provider":"openai_realtime","model":config["model"],"voice":config["voice"],"voice_disclosure":"AI-generated voice","review_state":"draft_requires_review"}
+        record={"schema_version":1,"media_id":media_id,"source_content_asset_id":asset["asset_id"],"source_content_revision":asset["asset_revision"],"evidence_ids":sorted(asset["evidence_ids"]),"files":{"audio_mp3":rel(mp3),"video_mp4":rel(mp4),"transcript_txt":rel(directory/"transcript.txt"),"subtitles_vtt":rel(vtt),"storyboard_json":rel(directory/"storyboard.json")},"narration_sha256":script_hash,"audio_sha256":digest(mp3.read_bytes()),"video_sha256":digest(mp4.read_bytes()),"generated_at":generated_at,"provider":provider,"model":config["model"],"voice":config["voice"],"voice_disclosure":"AI-generated voice","review_state":"draft_requires_review"}
         validate(record,"media_asset.schema.json"); generated.append(record)
     manifest={x["media_id"]:x for x in old_manifest}; manifest.update({x["media_id"]:x for x in generated}); approval_map={x["media_id"]:x for x in old_approvals}
     for row in generated:
