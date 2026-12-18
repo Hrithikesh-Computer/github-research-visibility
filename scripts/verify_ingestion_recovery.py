@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import datetime
+from datetime import timezone
 import hashlib
 import json
 import tempfile
@@ -41,6 +43,7 @@ def run_drill(state_dir, repository_config):
         audit_result = audit(restored, repository_config, backup_path=archive)
         return {
             "schema_version": 1,
+            "completed_at": datetime.now(timezone.utc).isoformat(),
             "status": "passed" if audit_result["status"] != "failed" else "failed",
             "source_file_count": len(before),
             "restored_file_count": len(after),
