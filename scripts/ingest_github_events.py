@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import urllib.parse
+import uuid
 from pathlib import Path
 
 import generate_visibility_report as github
@@ -61,8 +62,9 @@ def api_headers_for_repo(repo, read_token=None):
             )
         headers["Authorization"] = f"Bearer {read_token}"
     elif visibility == "public":
-        if read_token:
-            headers["Authorization"] = f"Bearer {read_token}"
+        # Keep public repository reads unauthenticated even when a separate
+        # private-repository token is configured for another allowlisted source.
+        pass
     else:
         raise ValueError(f"Unsupported repository visibility: {visibility}")
     return headers
@@ -409,16 +411,30 @@ class GitHubEventCollector:
 
 def load_state(state_dir):
     path = Path(state_dir) / "state.json"
+    if path.is_symlink():
+        raise RuntimeError(f"Ingestion state must not be a symlink: {path}")
     if not path.exists():
         return {"schema_version": 1, "repositories": {}}
-    state = json.loads(path.read_text(encoding="utf-8"))
-    if state.get("schema_version") != 1 or not isinstance(state.get("repositories"), dict):
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Cannot read ingestion state: {path}") from exc
+    if (
+        not isinstance(state, dict)
+        or state.get("schema_version") != 1
+        or not isinstance(state.get("repositories"), dict)
+    ):
         raise RuntimeError(f"Unsupported or malformed ingestion state: {path}")
+    for repository, checkpoint in state["repositories"].items():
+        if not isinstance(repository, str) or not repository.strip() or not isinstance(checkpoint, dict):
+            raise RuntimeError(f"Malformed repository checkpoint in ingestion state: {path}")
     return state
 
 
 def load_event_ids(events_path):
     ids = set()
+    if events_path.is_symlink():
+        raise RuntimeError(f"Ingestion event log must not be a symlink: {events_path}")
     if not events_path.exists():
         return ids
     with events_path.open("r", encoding="utf-8") as handle:
@@ -429,9 +445,11 @@ def load_event_ids(events_path):
                 event = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise RuntimeError(f"Malformed event JSON at {events_path}:{line_number}") from exc
+            if not isinstance(event, dict):
+                raise RuntimeError(f"Event must be a JSON object at {events_path}:{line_number}")
             event_id = event.get("event_id")
-            if not event_id:
-                raise RuntimeError(f"Missing event_id at {events_path}:{line_number}")
+            if not isinstance(event_id, str) or not event_id.strip():
+                raise RuntimeError(f"Missing or invalid event_id at {events_path}:{line_number}")
             ids.add(event_id)
     return ids
 
@@ -501,26 +519,79 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
         overlap_seconds=int(config.get("polling", {}).get("overlap_seconds", 300)),
     )
 
+    run_id = str(uuid.uuid4())
+    started_at = isoformat(clock())
+    repository_results = []
     new_events = []
-    for repo in repositories:
-        if repo.get("visibility", "public") == "private" and not os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"):
-            raise RuntimeError(
-                f"Private repository {repo['full_name']} is enabled but "
-                "GITHUB_REPOSITORY_READ_TOKEN is not configured."
-            )
-        previous = state["repositories"].get(repo["full_name"], {})
-        events, updated_repo_state = collector.collect_repository(repo, previous)
-        for event in events:
-            if event["event_id"] not in known_ids:
-                known_ids.add(event["event_id"])
-                new_events.append(event)
-        updated_repo_state["visibility"] = repo.get("visibility", "public")
-        state["repositories"][repo["full_name"]] = updated_repo_state
+    try:
+        for repo in repositories:
+            name = repo["full_name"]
+            if repo.get("visibility", "public") == "private" and not os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"):
+                raise RuntimeError(
+                    f"Private repository {name} is enabled but "
+                    "GITHUB_REPOSITORY_READ_TOKEN is not configured."
+                )
+            previous = state["repositories"].get(name, {})
+            try:
+                events, updated_repo_state = collector.collect_repository(repo, previous)
+            except Exception as exc:
+                repository_results.append({
+                    "repository": name,
+                    "status": "failed",
+                    "error_type": type(exc).__name__,
+                })
+                failure_report = {
+                    "schema_version": 1,
+                    "run_id": run_id,
+                    "status": "failed",
+                    "started_at": started_at,
+                    "finished_at": isoformat(clock()),
+                    "repositories": repository_results,
+                    "checkpoint_committed": False,
+                    "event_log_committed": False,
+                }
+                operations_dir = state_dir / "operations"
+                atomic_write_json(operations_dir / "last_ingestion_run.json", failure_report)
+                append_events_atomic(operations_dir / "ingestion_runs.jsonl", [failure_report])
+                raise
+            added = 0
+            for event in events:
+                if event["event_id"] not in known_ids:
+                    known_ids.add(event["event_id"])
+                    new_events.append(event)
+                    added += 1
+            updated_repo_state["visibility"] = repo.get("visibility", "public")
+            state["repositories"][name] = updated_repo_state
+            repository_results.append({
+                "repository": name,
+                "status": "success",
+                "events_observed": len(events),
+                "new_events": added,
+                "commit_scan_truncated": bool(updated_repo_state.get("commit_scan_truncated")),
+                "activity_scan_truncated": updated_repo_state.get("activity_scan_truncated", {}),
+            })
+    except Exception:
+        raise
 
     append_events_atomic(events_path, new_events)
 
     state["updated_at"] = isoformat(clock())
     atomic_write_json(state_dir / "state.json", state)
+    success_report = {
+        "schema_version": 1,
+        "run_id": run_id,
+        "status": "success",
+        "started_at": started_at,
+        "finished_at": isoformat(clock()),
+        "repositories": repository_results,
+        "repositories_scanned": len(repositories),
+        "new_events": len(new_events),
+        "checkpoint_committed": True,
+        "event_log_committed": True,
+    }
+    operations_dir = state_dir / "operations"
+    atomic_write_json(operations_dir / "last_ingestion_run.json", success_report)
+    append_events_atomic(operations_dir / "ingestion_runs.jsonl", [success_report])
 
     counts = {name: 0 for name in EVENT_TYPES}
     for event in new_events:

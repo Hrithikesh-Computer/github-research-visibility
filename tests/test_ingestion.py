@@ -272,6 +272,41 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertIn("octocat/example", state["repositories"])
 
+    def test_run_history_records_success_and_deduplicates_runs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config_path = root / "repositories.json"
+            state_dir = root / "ingestion"
+            config_path.write_text(json.dumps({
+                "schema_version": 1,
+                "repositories": [self.repo],
+                "polling": {"bootstrap_limit": 30, "page_size": 100, "max_pages": 2, "overlap_seconds": 300}
+            }), encoding="utf-8")
+            INGEST.run_ingestion(config_path, state_dir, api_get=self.fake.get, clock=lambda: self.now)
+            INGEST.run_ingestion(config_path, state_dir, api_get=self.fake.get, clock=lambda: self.now)
+            history = [json.loads(line) for line in (state_dir / "operations" / "ingestion_runs.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(history), 2)
+        self.assertEqual([row["status"] for row in history], ["success", "success"])
+        self.assertEqual(history[0]["new_events"], 1)
+        self.assertEqual(history[1]["new_events"], 0)
+
+    def test_run_history_records_repository_failure_without_checkpoint_commit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config_path = root / "repositories.json"
+            state_dir = root / "ingestion"
+            config_path.write_text(json.dumps({
+                "schema_version": 1, "repositories": [self.repo]
+            }), encoding="utf-8")
+            with self.assertRaises(Exception):
+                INGEST.run_ingestion(config_path, state_dir, api_get=lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("api unavailable")), clock=lambda: self.now)
+            history = [json.loads(line) for line in (state_dir / "operations" / "ingestion_runs.jsonl").read_text(encoding="utf-8").splitlines()]
+            state = json.loads((state_dir / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["status"], "failed")
+        self.assertFalse(history[0]["checkpoint_committed"])
+        self.assertEqual(state["repositories"], {})
+
 
 if __name__ == "__main__":
     unittest.main()
