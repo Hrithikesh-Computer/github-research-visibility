@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "provider": "tts_ai",
-  "model": "piper",
-  "voice": "en_US-lessac-medium",
+  "model": "kokoro",
+  "voice": "af_heart",
   "language": "en",
-  "speed": 1.0,
+  "speed": 1,
   "sample_rate": 24000,
   "max_assets_per_run": 1,
   "max_narration_characters": 4500,
@@ -21,7 +21,10 @@
     "accent": "0x5EEAD4"
   },
   "selection": {
-    "content_types": ["technical_note", "dev_article"],
+    "content_types": [
+      "technical_note",
+      "dev_article"
+    ],
     "require_approved_content_revision": true,
     "require_matching_evidence_set": true
   },
