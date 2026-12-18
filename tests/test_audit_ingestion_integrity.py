@@ -27,7 +27,9 @@ class IngestionIntegrityAuditTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def write_json(self, name, value):
-        (self.state / name).write_text(json.dumps(value), encoding="utf-8")
+        target = self.state / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(value), encoding="utf-8")
 
     def write_jsonl(self, name, rows):
         (self.state / name).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
