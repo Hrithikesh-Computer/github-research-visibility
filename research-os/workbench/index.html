@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research OS · Evidence Review Workbench</title>
+<style>
+:root{color-scheme:dark;--bg:#10141c;--panel:#191f2b;--line:#30394a;--muted:#a6b1c2;--text:#edf2fa;--accent:#91b8ff;--good:#8dd9ad;--bad:#ff9c9c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+header{padding:22px 28px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:center}
+h1{font-size:21px;margin:0}h2{font-size:17px;margin:0 0 12px}p,.muted{color:var(--muted)}
+main{max-width:1440px;margin:auto;padding:22px;display:grid;gap:18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.loaders{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+label{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}input[type=file],input[type=text],textarea,select{width:100%;background:#0e131b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px}
+button{border:1px solid var(--line);background:#27344a;color:var(--text);padding:9px 13px;border-radius:8px;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:#254c83;border-color:#426da7}button.accept{background:#173c2a;border-color:#316b4b}button.reject{background:#49252a;border-color:#81414a}
+.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:18px}
+#pageImage{width:100%;max-height:76vh;object-fit:contain;background:#0b0e13;border-radius:8px;min-height:240px}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.candidate{padding:13px;border:1px solid var(--line);border-radius:9px;margin:10px 0}
+.candidate.active{border-color:var(--accent)}.status{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d9e3f2;font-size:13px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted)}.stats b{color:var(--text)}
+small{color:var(--muted)}.warning{border-left:3px solid #d6a64e;padding:10px 13px;background:#302819;color:#f1d7a5}
+@media(max-width:850px){.layout{grid-template-columns:1fr}header{padding:18px}main{padding:14px}}
+</style>
+</head>
+<body>
+<header><div><h1>Research OS · Evidence Review Workbench</h1><small>Local, human-in-the-loop review · no network calls</small></div><span class="status">Draft review tool</span></header>
+<main>
+<section class="panel">
+<h2>1 · Load review material</h2>
+<div class="warning">Review candidates against the original rendered PDF page. This tool does not verify claims automatically. Decisions remain local until you export the review JSON.</div>
+<div class="loaders" style="margin-top:14px">
+<div><label for="manifest">Review manifest (review-manifest.json)</label><input id="manifest" type="file" accept=".json,application/json"></div>
+<div><label for="images">Rendered page images (select multiple)</label><input id="images" type="file" accept="image/png,image/jpeg" multiple></div>
+<div><label for="candidates">Candidate rows JSON (optional, array)</label><input id="candidates" type="file" accept=".json,application/json"></div>
+</div>
+<div class="stats" style="margin-top:14px"><span>Source: <b id="source">not loaded</b></span><span>Pages: <b id="pageCount">0</b></span><span>Candidates: <b id="candidateCount">0</b></span><span>Reviewed: <b id="reviewedCount">0</b></span></div>
+</section>
+<section class="layout">
+<div class="panel">
+<div class="row between"><h2>2 · Original PDF page</h2><div class="row"><button id="prev">Previous</button><button id="next">Next</button></div></div>
+<p id="pageLabel">Load a review manifest and page images to begin.</p>
+<img id="pageImage" alt="Rendered original PDF page preview">
+</div>
+<div class="panel">
+<h2>3 · Candidate review</h2>
+<div id="candidateList"><p class="muted">No candidates loaded.</p></div>
+<div id="reviewForm" hidden>
+<label>Candidate row (extracted text)</label><pre id="rawRow"></pre>
+<label for="reviewer">Reviewer identifier</label><input id="reviewer" type="text" autocomplete="off" placeholder="Your reviewer ID">
+<label for="notes">Review notes / correction rationale</label><textarea id="notes" rows="4" placeholder="Confirm column header, model, dataset, metric, value and units against the page."></textarea>
+<div class="row" style="margin-top:12px"><button class="accept" id="approve">Approve candidate</button><button class="reject" id="reject">Reject candidate</button><button id="reset">Reset decision</button></div>
+</div>
+</div>
+</section>
+<section class="panel">
+<div class="row between"><div><h2>4 · Export decisions</h2><p>Exports a review ledger. It does not mutate the source PDF, repository, or accepted benchmark ledger.</p></div><button class="primary" id="export" disabled>Export review JSON</button></div>
+<pre id="exportSummary">No review decisions yet.</pre>
+</section>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+let manifest=null,pages=[],candidates=[],images=new Map(),selected=0,activeCandidate=null;
+const decisions=new Map();
+function safeText(node,value){node.textContent=value==null?"":String(value)}
+function updateStats(){safeText($("source"),manifest?.source_id||"not loaded");safeText($("pageCount"),pages.length);safeText($("candidateCount"),candidates.length);safeText($("reviewedCount"),[...decisions.values()].filter(x=>x.status!=="pending").length);$("export").disabled=decisions.size===0}
+function pageCandidates(page){return candidates.filter(c=>Number(c.page_number)===Number(page.page_number))}
+function renderPage(){
+ const page=pages[selected];if(!page)return;
+ safeText($("pageLabel"),"PDF page "+page.page_number+" · "+(page.review_status||"needs_review"));
+ const image=images.get(page.image_path)||images.get("page-"+String(page.page_number).padStart(4,"0")+".png");
+ $("pageImage").src=image||"";$("pageImage").alt="Rendered PDF page "+page.page_number;
+ $("prev").disabled=selected===0;$("next").disabled=selected>=pages.length-1;
+ renderCandidates();
+}
+function renderCandidates(){
+ const page=pages[selected];const list=$("candidateList");list.replaceChildren();
+ const rows=page?pageCandidates(page):[];
+ if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="No candidate rows attached to this page.";list.append(p);$("reviewForm").hidden=true;return}
+ rows.forEach(c=>{
+  const card=document.createElement("div");card.className="candidate"+(activeCandidate===c.candidate_id?" active":"");
+  const title=document.createElement("div");title.className="row between";
+  const id=document.createElement("b");id.textContent=c.candidate_id||"candidate";
+  const status=document.createElement("span");status.className="status";status.textContent=decisions.get(c.candidate_id)?.status||c.review_status||"needs_review";
+  title.append(id,status);const raw=document.createElement("pre");raw.textContent=c.raw_row_text||JSON.stringify(c);
+  const btn=document.createElement("button");btn.textContent="Review";btn.addEventListener("click",()=>selectCandidate(c));
+  card.append(title,raw,btn);list.append(card);
+ });
+}
+function selectCandidate(c){activeCandidate=c.candidate_id;const d=decisions.get(c.candidate_id);$("reviewForm").hidden=false;safeText($("rawRow"),c.raw_row_text||JSON.stringify(c,null,2));$("notes").value=d?.notes||"";$("reviewer").value=d?.reviewer||"";renderCandidates()}
+function decide(status){
+ if(!activeCandidate)return;const c=candidates.find(x=>x.candidate_id===activeCandidate);if(!c)return;
+ decisions.set(activeCandidate,{candidate_id:activeCandidate,source_id:c.source_id,page_number:c.page_number,status,reviewer:$("reviewer").value.trim(),notes:$("notes").value.trim(),reviewed_at:new Date().toISOString(),evidence_sha256:c.evidence_sha256||null});
+ updateStats();renderCandidates();safeText($("exportSummary"),JSON.stringify([...decisions.values()],null,2));
+}
+$("manifest").addEventListener("change",async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const data=JSON.parse(await f.text());if(!data||!Array.isArray(data.pages)||!data.source_id||!data.pdf_sha256)throw Error("Manifest must contain source_id, pdf_sha256 and pages[].");manifest=data;pages=data.pages;selected=0;renderPage();updateStats()}
+ catch(err){alert("Could not load manifest: "+err.message)}
+});
+$("images").addEventListener("change",e=>{
+ images.clear();for(const f of e.target.files){const match=f.name.match(/page-(\d+)\.png$/i);if(match)images.set("page-"+String(Number(match[1])).padStart(4,"0")+".png",URL.createObjectURL(f));}
+ renderPage();
+});
+$("candidates").addEventListener("change",async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const data=JSON.parse(await f.text());if(!Array.isArray(data))throw Error("Expected an array of candidate objects.");candidates=data;updateStats();renderCandidates()}
+ catch(err){alert("Could not load candidates: "+err.message)}
+});
+$("prev").addEventListener("click",()=>{selected=Math.max(0,selected-1);renderPage()});
+$("next").addEventListener("click",()=>{selected=Math.min(pages.length-1,selected+1);renderPage()});
+$("approve").addEventListener("click",()=>decide("approved"));
+$("reject").addEventListener("click",()=>decide("rejected"));
+$("reset").addEventListener("click",()=>{if(activeCandidate)decisions.delete(activeCandidate);updateStats();renderCandidates();safeText($("exportSummary"),JSON.stringify([...decisions.values()],null,2))});
+$("export").addEventListener("click",()=>{
+ const payload={schema_version:1,source_id:manifest?.source_id||null,pdf_sha256:manifest?.pdf_sha256||null,exported_at:new Date().toISOString(),warning:"Human review decisions exported locally. Importing into the accepted evidence ledger requires a separate validated workflow.",decisions:[...decisions.values()]};
+ const blob=new Blob([JSON.stringify(payload,null,2)+"\n"],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="research-os-review-decisions.json";a.click();URL.revokeObjectURL(url);
+});
+updateStats();
+})();
+</script>
+</body></html>
