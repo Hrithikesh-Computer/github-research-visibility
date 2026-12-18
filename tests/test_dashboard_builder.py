@@ -132,6 +132,24 @@ class DashboardBuilderTests(unittest.TestCase):
             self.assertNotIn("must not be exposed", json.dumps(data["ingestion_health"]))
             self.assertTrue(data["ingestion_health"]["repositories"][0]["commit_scan_truncated"])
 
+    def test_dashboard_exposes_only_sanitized_ingestion_history_for_public_repositories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            self.write_jsonl(state / "operations" / "ingestion_runs.jsonl", [
+                {"run_id": "public-run", "status": "failed", "started_at": "2026-12-18T10:00:00Z",
+                 "repositories": [{"repository": "owner/public-project", "status": "failed", "error_type": "TimeoutError", "error": "secret"}],
+                 "secret": "do not expose"},
+                {"run_id": "private-run", "status": "success",
+                 "repositories": [{"repository": "owner/private-project", "status": "success"}]}
+            ])
+            data = BUILDER.build(registry, state, output)
+            history = data["ingestion_health"]["history"]
+            self.assertEqual(len(history), 1)
+            self.assertEqual(history[0]["run_id"], "public-run")
+            self.assertEqual(history[0]["repositories"][0]["error_type"], "TimeoutError")
+            self.assertNotIn("secret", json.dumps(history))
+            self.assertNotIn("do not expose", json.dumps(history))
+
     def test_dashboard_excludes_ingestion_health_for_unconfigured_repositories(self):
         with tempfile.TemporaryDirectory() as tmp:
             registry, state, output = self.fixture(Path(tmp))
