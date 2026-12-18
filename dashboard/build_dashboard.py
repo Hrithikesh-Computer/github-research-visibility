@@ -17,9 +17,11 @@ def readl(p):
    if not isinstance(x,dict): raise RuntimeError(f"Expected object {p}:{n}")
    out.append(x)
  return out
+def read_jsonl(path):
+ return readl(path)
 def validurl(x):
  u=urlparse(str(x or "")); return u.scheme in ("http","https") and bool(u.netloc)
-def build(registry,state,out,repo):
+def build(registry,state,out,repo="Hrithikesh-Computer/github-research-visibility"):
  cfg=readj(registry)
  if cfg.get("schema_version")!=1: raise RuntimeError("Unsupported repository registry")
  state=Path(state); out=Path(out)
