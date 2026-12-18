@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from research_os.engine.review_decisions import ReviewDecisionError, ingest_review_export
+from engine.review_decisions import ReviewDecisionError, ingest_review_export
 
 SOURCE = "src-0123456789abcdef01234567"
 PDF_SHA = "a" * 64

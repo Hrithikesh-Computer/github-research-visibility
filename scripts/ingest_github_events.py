@@ -509,10 +509,6 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
     state_dir.mkdir(parents=True, exist_ok=True)
     events_path = state_dir / "events.jsonl"
     state = load_state(state_dir)
-    # Persist the empty baseline before remote calls so a failed first poll leaves
-    # an explicit, valid checkpoint file without advancing any repository cursor.
-    if not (state_dir / "state.json").exists():
-        atomic_write_json(state_dir / "state.json", state)
     known_ids = load_event_ids(events_path)
     collector = GitHubEventCollector(
         api_get or make_api_get(os.environ.get("GITHUB_REPOSITORY_READ_TOKEN")),

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from research_os.engine.pdf_page_review import PDFPageReviewError, render_review_pages
+from engine.pdf_page_review import PDFPageReviewError, render_review_pages
 
 SOURCE_ID = "src-0123456789abcdef01234567"
 

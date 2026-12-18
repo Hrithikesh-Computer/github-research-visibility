@@ -13,7 +13,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-try:\n    from .benchmark_records import validate_benchmark_record\nexcept ImportError:  # Direct script execution from the engine directory\n    from benchmark_records import validate_benchmark_record
+try:
+    from .benchmark_records import validate_benchmark_record
+except ImportError:  # Direct script execution from the engine directory
+    from benchmark_records import validate_benchmark_record
 
 SOURCE_RE = re.compile(r"src-[a-f0-9]{24}$")
 CANDIDATE_RE = re.compile(r"btc-[a-f0-9]{24}$")
@@ -126,7 +129,8 @@ def accept_benchmark_record(
     accepted = _read_jsonl(Path(accepted_ledger_path))
     existing = [row for row in accepted if row.get("benchmark_id") == expected_id]
     if existing:
-        if existing[0] == record:
+        stored = {key: value for key, value in existing[0].items() if key not in {"acceptance_status", "accepted_at", "scientific_validation"}}
+        if stored == record:
             return {"accepted": False, "idempotent": True, "benchmark_id": expected_id}
         raise BenchmarkAcceptanceError("A conflicting accepted benchmark record already exists")
 

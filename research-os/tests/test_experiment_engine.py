@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from research_os.engine.experiment_engine import (
+from engine.experiment_engine import (
     ExperimentError, register_experiment_spec, record_experiment_run,
 )
 
