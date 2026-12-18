@@ -13,7 +13,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-try:\n    from .benchmark_records import validate_benchmark_record\nexcept ImportError:  # Direct script execution from the engine directory\n    from benchmark_records import validate_benchmark_record
+try:
+    from .benchmark_records import validate_benchmark_record
+except ImportError:  # Direct script execution from the engine directory
+    from benchmark_records import validate_benchmark_record
 
 SOURCE_RE = re.compile(r"src-[a-f0-9]{24}$")
 CANDIDATE_RE = re.compile(r"btc-[a-f0-9]{24}$")
