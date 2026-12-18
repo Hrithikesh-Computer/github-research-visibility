@@ -1,5 +1,5 @@
 import unittest
-from research_os.engine.benchmark_records import compare_benchmark_records, validate_benchmark_record
+from engine.benchmark_records import compare_benchmark_records, validate_benchmark_record
 
 def record(**overrides):
     value = {
