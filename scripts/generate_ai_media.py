@@ -138,25 +138,38 @@ def encode_mp3(wav_path, mp3_path):
     if not ffmpeg: raise RuntimeError("FFmpeg is required to encode MP3")
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
-def kokoro_audio(text, model, voice, language, speed=1.0):
-    """Generate PCM16 mono audio locally with the open-weight Kokoro TTS model."""
+def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
+    """Generate speech through TTS.ai's hosted free-model REST endpoint."""
+    import io
+    import urllib.error
+    import urllib.request
+    payload = json.dumps({
+        "text": text, "model": model, "voice": voice,
+        "language": language, "speed": float(speed), "format": "wav"
+    }).encode("utf-8")
+    headers = {"Content-Type": "application/json", "Accept": "audio/wav"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    request = urllib.request.Request(
+        "https://api.tts.ai/v1/tts", data=payload, headers=headers, method="POST"
+    )
     try:
-        import numpy as np
-        from kokoro import KPipeline
-    except ImportError as exc:
-        raise RuntimeError("Kokoro is not installed. Install requirements-media.txt.") from exc
-    pipeline = KPipeline(lang_code=language)
-    chunks = []
-    for _graphemes, _phonemes, audio in pipeline(text, voice=voice, speed=float(speed)):
-        if hasattr(audio, "detach"):
-            audio = audio.detach().cpu().numpy()
-        samples = np.asarray(audio, dtype=np.float32).reshape(-1)
-        if samples.size:
-            chunks.append(np.clip(samples, -1.0, 1.0))
-    if not chunks:
-        raise RuntimeError("Kokoro returned no audio")
-    pcm = np.concatenate(chunks)
-    return (np.clip(pcm, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+        with urllib.request.urlopen(request, timeout=180) as response:
+            audio = response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(1000).decode("utf-8", errors="replace")
+        raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
+    if not audio.startswith(b"RIFF") or audio[8:12] != b"WAVE":
+        raise RuntimeError("TTS.ai did not return a WAV audio file")
+    with wave.open(io.BytesIO(audio), "rb") as wav:
+        if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
+            raise RuntimeError("TTS.ai WAV must be mono PCM16")
+        if wav.getframerate() != RATE:
+            raise RuntimeError(f"TTS.ai returned {wav.getframerate()} Hz; expected {RATE} Hz")
+        pcm = wav.readframes(wav.getnframes())
+    if not pcm:
+        raise RuntimeError("TTS.ai returned empty audio")
+    return pcm
 
 def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn=None,video_fn=None,mp3_fn=None):
     config=read_json(config_path)
@@ -164,12 +177,24 @@ def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn
     policy=config.get("publishing",{})
     if policy.get("direct_publish") is not False or policy.get("social_scheduling") is not False: raise RuntimeError("Publishing forbidden")
     if policy.get("media_review_required") is not True: raise RuntimeError("Media review mandatory")
-    provider=config.get("provider", "openai_realtime")\n    if provider not in ("kokoro", "openai_realtime"): raise RuntimeError(f"Unsupported speech provider: {provider}")\n    if provider == "openai_realtime" and not api_key: raise RuntimeError("OPENAI_API_KEY is required for openai_realtime")
+    provider=config.get("provider", "tts_ai")
+    if provider not in ("tts_ai", "openai_realtime"):
+        raise RuntimeError(f"Unsupported speech provider: {provider}")
+    if provider == "openai_realtime" and not api_key:
+        raise RuntimeError("OPENAI_API_KEY is required for openai_realtime")
     generated_at=generated_at or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00","Z")
     state=Path(state_dir); out=Path(output_dir); content=state/"content"; assets=select_approved(state,config)
     media=state/"media"; media.mkdir(parents=True,exist_ok=True); manifest_path=media/"media_manifest.jsonl"; approvals_path=media/"media_approvals.jsonl"
     old_manifest=read_jsonl(manifest_path); old_approvals=read_jsonl(approvals_path); old_by_source={x["source_content_asset_id"]:x for x in old_manifest}; approvals_by_id={x["media_id"]:x for x in old_approvals}
-    out.mkdir(parents=True,exist_ok=True)\n    if audio_fn is None:\n        if provider == "kokoro":\n            audio_fn=lambda script,_key,_model,_voice,_instructions: kokoro_audio(script, config["model"], config["voice"], config.get("language", "a"), config.get("speed", 1.0))\n        else:\n            audio_fn=realtime_audio\n    video_fn=video_fn or render_video; mp3_fn=mp3_fn or encode_mp3; generated=[]
+    out.mkdir(parents=True,exist_ok=True)\n    if audio_fn is None:
+        if provider == "tts_ai":
+            audio_fn=lambda script,_key,_model,_voice,_instructions: tts_ai_audio(
+                script, config["model"], config["voice"], config.get("language", "en"),
+                config.get("speed", 1.0), os.environ.get("TTS_AI_API_KEY", "")
+            )
+        else:
+            audio_fn=realtime_audio
+    video_fn=video_fn or render_video; mp3_fn=mp3_fn or encode_mp3; generated=[]
     for asset in assets:
         body_path=content/asset["body_file"]
         if not body_path.exists(): raise FileNotFoundError("Approved content body missing")
