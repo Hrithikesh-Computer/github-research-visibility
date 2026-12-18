@@ -1,0 +1,90 @@
+name: End-to-end engineering intelligence pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_events:
+        description: Maximum new source events to analyze in this run
+        required: true
+        default: "20"
+        type: string
+  schedule:
+    - cron: "0 8 * * 1" # Monday 1:30 PM Asia/Kolkata
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engineering-intelligence-e2e
+  cancel-in-progress: false
+
+jobs:
+  build-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out trusted platform code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check out persistent state
+        uses: actions/checkout@v4
+        with:
+          ref: ingestion-state
+          path: ingestion-state
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: true
+      - name: Restore pipeline state
+        run: |
+          mkdir -p data/ingestion
+          if [ -d ingestion-state/data/ingestion ]; then
+            cp -a ingestion-state/data/ingestion/. data/ingestion/
+          fi
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Compile and test
+        run: |
+          python -m py_compile scripts/run_pipeline.py
+          python -m unittest discover -s tests -v
+      - name: Run evidence-to-dashboard pipeline
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
+          INGESTION_STATE_DIR: data/ingestion
+          ANALYSIS_MAX_EVENTS: ${{ inputs.max_events || '20' }}
+        run: |
+          python scripts/run_pipeline.py \
+            --repository-config config/repositories.json \
+            --knowledge-config config/knowledge_map.json \
+            --portfolio-config config/portfolio.json \
+            --content-config config/content.json \
+            --state-dir data/ingestion \
+            --dashboard-dir dashboard-site \
+            --max-events "${ANALYSIS_MAX_EVENTS}"
+      - name: Persist pipeline artifacts and state
+        working-directory: ingestion-state
+        run: |
+          mkdir -p data/ingestion
+          rsync -a --delete ../data/ingestion/ data/ingestion/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ingestion/
+          if git diff --cached --quiet; then
+            echo "Pipeline state is unchanged."
+          else
+            git commit -m "chore(pipeline): persist integrated engineering intelligence outputs"
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ secrets.GITHUB_TOKEN }}" | base64 -w0)" push origin HEAD:ingestion-state
+          fi
+      - name: Upload read-only dashboard snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: engineering-intelligence-dashboard
+          path: dashboard-site/
+          if-no-files-found: error
+          retention-days: 14
