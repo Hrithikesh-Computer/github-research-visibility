@@ -15,7 +15,9 @@ permissions:
   contents: write
 
 concurrency:
-  group: engineering-intelligence-e2e
+  # Serialize every writer that mutates the shared private state repository.
+  group: private-state-writes
+  cancel-in-progress: false
   cancel-in-progress: false
 
 jobs:
