@@ -63,6 +63,7 @@ jobs:
             # Re-run reconciliation against the refreshed checkpoint. The
             # collector's stable event IDs make replay safe and idempotent.
             INGESTION_STATE_DIR=data/ingestion python scripts/ingest_github_events.py --config config/repositories.json
+            python scripts/audit_ingestion_integrity.py --state-dir data/ingestion --repository-config config/repositories.json
 
             mkdir -p state-checkout/data/ingestion
             rsync -a --delete data/ingestion/ state-checkout/data/ingestion/
