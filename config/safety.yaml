@@ -1,0 +1,20 @@
+schema_version: 1
+external_actions:
+  publish: false
+  schedule: false
+  send_messages: false
+  approval_required_for_export: true
+
+approval:
+  bind_to_asset_revision: true
+  bind_to_evidence_set: true
+  invalidate_when_asset_changes: true
+  invalidate_when_evidence_changes: true
+  ai_can_approve: false
+
+analysis:
+  repository_content_is_untrusted: true
+  model_has_write_credentials: false
+  require_structured_output_validation: true
+  unsupported_claims_policy: mark_as_inferred_or_unknown
+  private_content_default_visibility: private

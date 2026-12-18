@@ -1,0 +1,36 @@
+schema_version: 1
+owner: Hrithikesh-Computer
+scope: personal
+
+discovery:
+  enabled: true
+  visibility: public
+  include_archived: false
+  include_forks: false
+  max_repositories: 1000
+
+explicit_repositories:
+  - full_name: Hrithikesh-Computer/production-agentic-ai
+    enabled: true
+    purpose: agentic AI systems engineering
+  - full_name: Hrithikesh-Computer/llm-api-resilience
+    enabled: true
+    purpose: LLM infrastructure and resilience
+  - full_name: Hrithikesh-Computer/hard-problems-polya
+    enabled: true
+    purpose: structured problem-solving research
+  - full_name: Hrithikesh-Computer/median-two-sorted-arrays-polya
+    enabled: true
+    purpose: algorithms and correctness
+  - full_name: Hrithikesh-Computer/Hrithikesh-Computer
+    enabled: true
+    purpose: public GitHub profile
+
+private_repository_ingestion:
+  enabled: false
+  reason: current collector uses unauthenticated public repository reads
+  required_before_enablement:
+    - authenticated_read_only_collector
+    - explicit_repository_allowlist
+    - permission_boundary_tests
+    - audit_logging

@@ -1,0 +1,20 @@
+schema_version: 1
+github_owner: Hrithikesh-Computer
+operating_mode: personal
+timezone: Asia/Kolkata
+primary_goal: evidence-led engineering research visibility
+positioning:
+  focus:
+    - agentic AI systems
+    - LLM infrastructure and resilience
+    - software architecture and reliability
+    - problem-solving research
+    - correctness and algorithms
+  avoid:
+    - generic job-seeker messaging
+    - unsupported impact claims
+    - commit-count or lines-of-code vanity metrics
+principles:
+  - evidence_before_content
+  - one_source_of_truth
+  - human_authority
