@@ -150,6 +150,39 @@ class DashboardBuilderTests(unittest.TestCase):
             self.assertNotIn("secret", json.dumps(history))
             self.assertNotIn("do not expose", json.dumps(history))
 
+
+    def test_dashboard_aggregates_sanitized_operational_timeline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            operations = state / "operations"
+            self.write_jsonl(operations / "ingestion_runs.jsonl", [
+                {"run_id": "run-public", "status": "success", "started_at": "2026-12-18T10:00:00Z",
+                 "finished_at": "2026-12-18T10:01:00Z", "repositories_scanned": 1, "new_events": 2,
+                 "repositories": [{"repository": "owner/public-project", "status": "success"}]}
+            ])
+            self.write_json(operations / "integrity_report.json", {
+                "status": "healthy", "generated_at": "2026-12-18T10:02:00Z",
+                "summary": {"errors": 0, "warnings": 0}
+            })
+            self.write_json(operations / "recovery_drill.json", {
+                "status": "passed", "completed_at": "2026-12-18T10:03:00Z",
+                "source_file_count": 4, "restored_file_count": 4,
+                "backup_verified": True, "file_hashes_match": True,
+                "restored_integrity_status": "healthy"
+            })
+            self.write_jsonl(state / "content" / "approval_events.jsonl", [
+                {"asset_kind": "content", "asset_id": "asset-public", "occurred_at": "2026-12-18T10:04:00Z",
+                 "action": "approve", "from_state": "in_review", "to_state": "approved",
+                 "reviewer": "reviewer", "notes": "private notes must not appear"}
+            ])
+            data = BUILDER.build(registry, state, output)
+            timeline = data["operational_timeline"]
+            kinds = {row["type"] for row in timeline}
+            self.assertEqual(kinds, {"ingestion", "integrity", "recovery"})
+            self.assertTrue(all("private notes" not in json.dumps(row) for row in timeline))
+            self.assertEqual(data["operational_summary"]["ingestion"], 1)
+            self.assertEqual(data["operational_summary"]["recovery"], 1)
+
     def test_dashboard_excludes_ingestion_health_for_unconfigured_repositories(self):
         with tempfile.TemporaryDirectory() as tmp:
             registry, state, output = self.fixture(Path(tmp))
