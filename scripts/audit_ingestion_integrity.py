@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -91,25 +94,30 @@ def audit(state_dir, repository_config, backup_path=None, now=None, stale_after_
     evidence_ids = {row.get("id") for row in evidence if isinstance(row.get("id"), str)}
     missing_refs = []
     for row in changes + milestones:
-        for evidence_id in row.get("evidence_ids", []):
-            if evidence_id not in evidence_ids:
-                missing_refs.append(evidence_id)
+        refs = row.get("evidence_ids", [])
+        if not isinstance(refs, list):
+            findings.append({"severity": "error", "code": "invalid_evidence_reference_list"})
+            continue
+        for evidence_id in refs:
+            if not isinstance(evidence_id, str) or evidence_id not in evidence_ids:
+                missing_refs.append(str(evidence_id))
     if missing_refs:
         findings.append({"severity": "error", "code": "missing_evidence_references", "count": len(missing_refs), "examples": sorted(set(missing_refs))[:10]})
 
     report = read_json(state / "operations" / "last_ingestion_run.json", {})
     if report:
-        if report.get("status") not in ("success", "failed"):
+        if not isinstance(report, dict) or report.get("status") not in ("success", "failed"):
             findings.append({"severity": "error", "code": "invalid_last_run_status"})
-        finished = report.get("finished_at") or report.get("started_at")
-        try:
-            timestamp = datetime.fromisoformat(finished.replace("Z", "+00:00"))
-            current = now or datetime.now(timezone.utc)
-            age_hours = (current - timestamp).total_seconds() / 3600
-            if age_hours > stale_after_hours:
-                findings.append({"severity": "warning", "code": "stale_ingestion_run", "age_hours": round(age_hours, 2)})
-        except (AttributeError, ValueError):
-            findings.append({"severity": "error", "code": "invalid_last_run_timestamp"})
+        else:
+            finished = report.get("finished_at") or report.get("started_at")
+            try:
+                timestamp = datetime.fromisoformat(finished.replace("Z", "+00:00"))
+                current = now or datetime.now(timezone.utc)
+                age_hours = (current - timestamp).total_seconds() / 3600
+                if age_hours > stale_after_hours:
+                    findings.append({"severity": "warning", "code": "stale_ingestion_run", "age_hours": round(age_hours, 2)})
+            except (AttributeError, ValueError):
+                findings.append({"severity": "error", "code": "invalid_last_run_timestamp"})
     elif public:
         findings.append({"severity": "warning", "code": "missing_ingestion_run_report"})
 
@@ -142,19 +150,51 @@ def audit(state_dir, repository_config, backup_path=None, now=None, stale_after_
     }
 
 
+def write_report_files(result, output_path, history_dir=None):
+    """Atomically update the latest report and retain an immutable history copy."""
+    output = Path(output_path)
+    history = Path(history_dir) if history_dir else output.parent / "history"
+    history.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    payload = (json.dumps(result, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    generated_at = datetime.fromisoformat(result["generated_at"].replace("Z", "+00:00"))
+    stamp = generated_at.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    digest = hashlib.sha256(payload).hexdigest()[:12]
+    history_path = history / f"integrity-{stamp}-{digest}.json"
+
+    try:
+        with history_path.open("xb") as archived:
+            archived.write(payload)
+            archived.flush()
+            os.fsync(archived.fileno())
+    except FileExistsError:
+        if history_path.read_bytes() != payload:
+            raise RuntimeError(f"Integrity history collision at {history_path}")
+
+    with tempfile.NamedTemporaryFile(
+        mode="wb", dir=output.parent, prefix=f".{output.name}.", suffix=".tmp", delete=False
+    ) as temporary:
+        temporary.write(payload)
+        temporary.flush()
+        os.fsync(temporary.fileno())
+        temporary_path = Path(temporary.name)
+    os.replace(temporary_path, output)
+    return {"latest": str(output), "history": str(history_path)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", default="data/ingestion")
     parser.add_argument("--repository-config", default="config/repositories.json")
     parser.add_argument("--backup")
     parser.add_argument("--output", default="data/ingestion/operations/integrity_report.json")
+    parser.add_argument("--history-dir")
     parser.add_argument("--stale-after-hours", type=int, default=48)
     args = parser.parse_args()
     result = audit(args.state_dir, args.repository_config, args.backup, stale_after_hours=args.stale_after_hours)
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({"status": result["status"], "summary": result["summary"], "output": str(output)}, indent=2))
+    paths = write_report_files(result, args.output, args.history_dir)
+    print(json.dumps({"status": result["status"], "summary": result["summary"], **paths}, indent=2))
     if result["status"] == "failed":
         raise SystemExit(1)
 
