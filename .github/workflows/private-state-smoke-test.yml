@@ -50,58 +50,78 @@ jobs:
           path="migration-smoke-tests/probe-$RUN_ID-$RUN_ATTEMPT.txt"
           probe="private-state-auth-smoke-test:$RUN_ID:$RUN_ATTEMPT"
           encoded="$(printf '%s' "$probe" | base64 -w 0)"
+          response_file="$(mktemp)"
           created_ref=0
 
+          report_failure() {
+            local stage="$1"
+            local status="$2"
+            echo "::error::Private-state smoke test failed at stage '$stage' (HTTP $status)."
+            if jq -e . "$response_file" >/dev/null 2>&1; then
+              local message
+              message="$(jq -r '.message // "No API error message returned"' "$response_file")"
+              echo "::error::GitHub API message: $message"
+              local documentation
+              documentation="$(jq -r '.documentation_url // empty' "$response_file")"
+              if [ -n "$documentation" ]; then
+                echo "::error::GitHub API documentation: $documentation"
+              fi
+            else
+              echo "::error::GitHub returned a non-JSON error response."
+            fi
+            exit 1
+          }
+
+          request() {
+            local stage="$1"
+            local token="$2"
+            shift 2
+            local status
+            status="$(curl --silent --show-error -o "$response_file" -w '%{http_code}' "$@" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $token" \
+              -H "X-GitHub-Api-Version: 2022-11-28")"
+            case "$status" in
+              2??) echo "Stage '$stage': HTTP $status";;
+              *) report_failure "$stage" "$status";;
+            esac
+          }
+
           cleanup() {
+            local exit_code=$?
             if [ "$created_ref" -eq 1 ]; then
-              curl --silent --show-error --fail-with-body \
+              echo "Cleanup: deleting temporary branch '$branch'."
+              local cleanup_status
+              cleanup_status="$(curl --silent --show-error -o "$response_file" -w '%{http_code}' \
                 -X DELETE "$api/git/refs/heads/$branch" \
                 -H "Accept: application/vnd.github+json" \
                 -H "Authorization: Bearer $WRITE_TOKEN" \
-                -H "X-GitHub-Api-Version: 2022-11-28" >/dev/null || true
+                -H "X-GitHub-Api-Version: 2022-11-28" || true)"
+              case "$cleanup_status" in
+                204) echo "Cleanup: temporary branch deleted.";;
+                *) echo "::warning::Temporary branch cleanup returned HTTP ${cleanup_status:-unknown}; inspect '$branch' in the private state repository.";;
+              esac
             fi
+            rm -f "$response_file"
+            return "$exit_code"
           }
           trap cleanup EXIT
 
-          main_sha="$(curl --silent --show-error --fail-with-body \
-            "$api/git/ref/heads/main" \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $READ_TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28" | jq -r '.object.sha')"
-          test -n "$main_sha" && test "$main_sha" != "null"
+          request "read main branch ref (read token)" "$READ_TOKEN" "$api/git/ref/heads/main"
+          main_sha="$(jq -r '.object.sha // empty' "$response_file")"
+          test -n "$main_sha" || { echo "::error::GitHub returned no main commit SHA."; exit 1; }
 
-          curl --silent --show-error --fail-with-body \
+          request "create temporary branch (write token)" "$WRITE_TOKEN" \
             -X POST "$api/git/refs" \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $WRITE_TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            -d "$(jq -n --arg ref "$ref" --arg sha "$main_sha" '{ref:$ref,sha:$sha}')" >/dev/null
+            -d "$(jq -n --arg ref "$ref" --arg sha "$main_sha" '{ref:$ref,sha:$sha}')"
           created_ref=1
 
-          curl --silent --show-error --fail-with-body \
+          request "write probe file on temporary branch (write token)" "$WRITE_TOKEN" \
             -X PUT "$api/contents/$path" \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $WRITE_TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            -d "$(jq -n --arg message "chore: private state auth smoke test" --arg content "$encoded" --arg branch "$branch" '{message:$message,content:$content,branch:$branch}')" >/dev/null
+            -d "$(jq -n --arg message "chore: private state auth smoke test" --arg content "$encoded" --arg branch "$branch" '{message:$message,content:$content,branch:$branch}')"
 
-          readback="$(curl --silent --show-error --fail-with-body \
-            "$api/contents/$path?ref=$branch" \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $READ_TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28")"
-          actual="$(printf '%s' "$readback" | jq -r '.content' | tr -d '\n' | base64 -d)"
-          test "$actual" = "$probe" || { echo "::error::Read-after-write verification failed"; exit 1; }
+          request "read probe file back (read token)" "$READ_TOKEN" "$api/contents/$path?ref=$branch"
+          actual="$(jq -r '.content // empty' "$response_file" | tr -d '\n' | base64 -d)"
+          test "$actual" = "$probe" || { echo "::error::Read-after-write verification failed; response content did not match."; exit 1; }
           echo "read_write_verified=true" >> "$GITHUB_OUTPUT"
           echo "Private repository read/write access verified on a temporary branch."
-
-      - name: Report result
-        if: always()
-        run: |
-          {
-            echo "## Private state authentication smoke test"
-            echo "- The test uses a temporary branch; private state main is not modified."
-            echo "- The test verifies read access, write access, read-after-write, and branch cleanup."
-            echo "- Credential values are never printed."
-            echo "- Review this job's outcome before considering the migration validated."
-          } >> "$GITHUB_STEP_SUMMARY"
