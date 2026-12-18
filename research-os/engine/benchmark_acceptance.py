@@ -94,7 +94,7 @@ def accept_benchmark_record(
 
     core = {key: value for key, value in record.items() if key not in {
         "review_decision_id", "candidate_id", "reviewed_by", "reviewed_at",
-        "review_notes", "independently_reproduced", "reported_by_source",
+        "review_notes",
     }}
     findings = validate_benchmark_record(core)
     if findings:
