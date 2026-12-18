@@ -7,7 +7,7 @@
   "speed": 1,
   "sample_rate": 24000,
   "max_assets_per_run": 1,
-  "max_narration_characters": 450,
+  "max_narration_characters": 4500,
   "voice_instructions": "Read the supplied script verbatim, exactly as written. Use a clear, measured, natural technical-briefing delivery.",
   "voice_disclosure": "AI-generated voice.",
   "video": {
