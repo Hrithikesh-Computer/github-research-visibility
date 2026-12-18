@@ -128,13 +128,26 @@ def build_portfolio(portfolio_config_path, repository_config_path, knowledge_dir
     project_topic_ids = {item["project_id"]: set() for item in projects}
     project_evidence_ids = {item["project_id"]: set() for item in projects}
     project_milestones = {item["project_id"]: [] for item in projects}
+    change_by_id = {item.get("id"): item for item in changes if item.get("id")}
     for link in links:
+        missing_link_evidence = set(link.get("evidence_ids", [])) - evidence_ids
+        if missing_link_evidence:
+            raise ValueError(
+                f"Knowledge link {link.get('link_id')} references missing evidence IDs: "
+                f"{sorted(missing_link_evidence)}"
+            )
         if link.get("relation") == "associated_with":
             source_id = link.get("source_id")
             target_id = link.get("target_id")
-            if source_id in project_topic_ids and target_id in topic_ids:
-                project_topic_ids[source_id].add(target_id)
-                project_evidence_ids[source_id].update(link.get("evidence_ids", []))
+            if source_id not in project_topic_ids or target_id not in topic_ids:
+                raise ValueError(f"Knowledge link {link.get('link_id')} has an unknown project/topic endpoint")
+            project_topic_ids[source_id].add(target_id)
+            project_evidence_ids[source_id].update(link.get("evidence_ids", []))
+        elif link.get("relation") == "supports_topic":
+            source_id = link.get("source_id")
+            target_id = link.get("target_id")
+            if source_id not in change_by_id or target_id not in topic_ids:
+                raise ValueError(f"Knowledge link {link.get('link_id')} has an unknown change/topic endpoint")
     for milestone in milestones:
         project_milestones[milestone["project_id"]].append(milestone)
         project_evidence_ids[milestone["project_id"]].update(milestone.get("evidence_ids", []))
@@ -145,10 +158,7 @@ def build_portfolio(portfolio_config_path, repository_config_path, knowledge_dir
         if link.get("relation") == "supports_topic":
             topic_id = link.get("target_id")
             if topic_id in topic_project_ids:
-                change = next(
-                    (item for item in changes if item.get("id") == link.get("source_id")),
-                    None,
-                )
+                change = change_by_id.get(link.get("source_id"))
                 if change:
                     repository = change.get("repository", {}).get("full_name")
                     project = next((p for p in projects if p.get("repository") == repository), None)
