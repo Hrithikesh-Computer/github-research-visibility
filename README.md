@@ -11,17 +11,13 @@ A personal, evidence-led engineering intelligence workspace. It collects public 
 5. The content generator creates technical notes and social/article adaptations with a claim-to-evidence ledger.
 6. The media generator creates AI-narrated audio and 16:9 motion-graphics videos only from revision-matched approved content.
 
-## Content production
+## Content and media production
 
-Phase 5 generates a technical note plus LinkedIn, X, Instagram, DEV/Hashnode, and Threads drafts from selected public engineering changes. Each draft has a revision hash, claim IDs, evidence IDs, and source URLs. Review records begin in draft; changes to the asset or evidence revision stale the previous decision.
+The written-content generator is deterministic and does not require an LLM. The optional media workflow uses TTS.ai hosted Piper speech synthesis on its free tier, then FFmpeg assembles narrated motion-graphics video. The media workflow runs only when manually triggered on a dedicated Windows self-hosted runner. It requires an approved article revision and exact evidence lineage, and creates a second media-review record.
 
-The written-content generator is deterministic and does not call an LLM. The media stage uses OpenAI Realtime for AI voice generation and FFmpeg for narrated motion-graphics video. It requires an approved article revision, adds an AI-voice disclosure, and creates a second media-review record. It does not publish, schedule, send, or connect to social accounts.
+TTS.ai's anonymous allowance is limited (documented as 5,000 characters/day per IP and 500 characters/request). The pipeline chunks requests and caps narration below the daily allowance. Free-tier output is personal/non-commercial; do not use it for monetized videos without a suitable license.
 
-See config/content.json, config/media.json, docs/runbooks/content-production.md, and docs/runbooks/ai-media-production.md.
-
-## Storage
-
-Source event, evidence, engineering-change, knowledge, portfolio, and content ledgers are stored on the separate ingestion-state branch. Generated outputs are snapshots/drafts and can be regenerated from the source ledgers.
+See `config/content.json`, `config/media.json`, `docs/runbooks/content-production.md`, and `docs/runbooks/ai-media-production.md`.
 
 ## Publishing safety
 
