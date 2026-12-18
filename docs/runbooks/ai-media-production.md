@@ -1,57 +1,45 @@
-# AI audio and video production
+# Windows self-hosted media generation
 
-## Purpose
+## Provider and free-tier limits
 
-Create a narrated audio briefing and a 16:9 motion-graphics video from an already-approved written content asset. Article approval does not approve the generated voice, audio, subtitles, or video.
+The default voice provider is TTS.ai using the Piper model. The integration submits requests to `https://api.tts.ai/v1/tts/`, polls the returned job UUID at `/v1/speech/results/`, then downloads the result and uses FFmpeg to normalize it.
 
-## Provider
+The anonymous free allowance documented by TTS.ai is 5,000 characters per day per IP, with a 500-character maximum per request. This project splits narration into chunks below that request limit and caps each generated narration at 4,500 characters. Free-tier use is for personal, non-commercial projects; do not use these outputs in monetized videos or client work without a suitable commercial license. Provider limits and terms can change; check the linked API and pricing pages before increasing limits.
 
-The first implementation uses OpenAI Realtime over a server-side WebSocket with model gpt-realtime-2.1-mini and a configured built-in voice. It requests PCM audio at 24 kHz, then uses FFmpeg to encode MP3 and assemble H.264/AAC MP4.
+- API documentation: https://tts.ai/api/
+- Pricing and free-tier terms: https://tts.ai/pricing/
 
-Official references:
-- https://developers.openai.com/api/docs/guides/realtime-conversations
-- https://developers.openai.com/api/docs/guides/voice-websockets
+The config uses Piper because the provider's API documentation lists Piper among the free models. Kokoro is not the default because the provider's model table also labels it standard-tier. You may change the model and voice only after checking the current provider model/voice catalog and allowance.
 
-The older Speech API models are not used because OpenAI currently lists them as deprecated and scheduled for shutdown on 2027-01-06.
+## Windows runner setup
 
-## Approval gate
+1. On a dedicated Windows 10/11 machine, install the GitHub Actions self-hosted runner for this repository.
+2. Add the labels `windows`, `x64`, and `media-runner` to the runner. GitHub also adds `self-hosted`.
+3. Install Python 3.12 and ensure `python` is on PATH.
+4. Install FFmpeg and ensure `ffmpeg` is on PATH.
+5. Confirm these fonts exist: `C:\Windows\Fonts\arial.ttf` and `C:\Windows\Fonts\arialbd.ttf`.
+6. Ensure the runner service account can write to its work directory and has outbound HTTPS access to `api.tts.ai`.
+7. In GitHub Actions, run **AI audio and video production (Windows self-hosted)** manually. Enter `GENERATE` in the confirmation field.
 
-Only technical_note or dev_article assets with a matching content approval are accepted. The approval must be approved, match the exact content revision, and contain the exact evidence-ID set. The body hash is verified before narration.
+Do not install the runner on a personal machine that handles untrusted workflows or repositories. A self-hosted runner executes repository code with the runner account's permissions. Keep this workflow restricted to trusted maintainers and do not run it on pull requests from forks.
 
-## Outputs
+## Inputs and secrets
 
-- narration.mp3
-- briefing.mp4
-- transcript.txt
-- subtitles.vtt
-- storyboard.json
-- media_manifest.jsonl
-- media_approvals.jsonl
-- media_summary.json
+TTS.ai's anonymous free tier does not require an API key. If you create an account key, add it as the repository Actions secret `TTS_AI_API_KEY`; never commit it. The optional `OPENAI_API_KEY` is only used if the provider is deliberately switched to `openai_realtime`.
 
-Binary files are uploaded as a GitHub Actions artifact for 30 days. Provenance and review records are persisted to ingestion-state.
+## Approval and publishing safeguards
 
-## Video format
+Only written assets with an exact matching approved content revision and evidence-ID set can be processed. Media is written as a draft and requires a separate human media review. This workflow does not publish, schedule, send, or automatically approve anything. The generated manifest/artifact is retained for manual review; no state-branch push is performed automatically.
 
-The initial format is a 16:9 narrated motion-graphics briefing: branded slides, source-backed text, AI voiceover, and subtitles. It is not photorealistic generative footage. Subtitle timing is estimated from text length and must be checked before external use.
+## Manual local test
 
-## Disclosure and safety
+From PowerShell in the repository root:
 
-- AI-generated voice is disclosed in narration, video footer, and metadata.
-- Media begins as a draft and requires a second human approval.
-- Direct publishing and social scheduling are disabled.
-- API keys remain in GitHub Actions secrets and are never written to artifacts or logs.
+```powershell
+python -m pip install -r requirements.txt
+python -m py_compile scripts/generate_ai_media.py
+python -m unittest discover -s tests -v
+python scripts/generate_ai_media.py --state-dir data/ingestion --output-dir media-artifacts
+```
 
-## Setup
-
-Add a repository Actions secret named OPENAI_API_KEY. Do not put the key in config files, commits, workflow text, or chat messages. The workflow skips safely when the secret is absent.
-
-Install FFmpeg and DejaVu fonts for local runs. Then run:
-
-    python -m py_compile scripts/generate_ai_media.py
-    python -m unittest discover -s tests -v
-    OPENAI_API_KEY=... python scripts/generate_ai_media.py --state-dir data/ingestion --output-dir media-artifacts
-
-## Cost control
-
-The workflow is weekly but generates only for an explicitly approved content revision, is limited to one asset per run, and reuses media when the exact source revision and narration hash are unchanged.
+Run only after a content revision has been approved and its evidence lineage is complete.
