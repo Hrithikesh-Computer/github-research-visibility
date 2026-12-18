@@ -17,11 +17,21 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+      - name: Validate private state repository configuration
+        env:
+          STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+        run: |
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
+          test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_READ_TOKEN."; exit 1; }
       - name: Check out private ingestion state
         uses: actions/checkout@v4
         with:
-          ref: ingestion-state
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
           path: ingestion-state
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
