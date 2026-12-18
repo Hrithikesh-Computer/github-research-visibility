@@ -16,17 +16,20 @@ class PersistentWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", self.workflow)
 
     def test_refreshes_remote_state_before_every_retry(self):
-        self.assertIn("git -C state-checkout fetch origin ingestion-state", self.workflow)
-        self.assertIn("git -C state-checkout reset --hard origin/ingestion-state", self.workflow)
+        self.assertIn("git -C state-checkout fetch origin main", self.workflow)
+        self.assertIn("git -C state-checkout reset --hard origin/main", self.workflow)
         self.assertIn("for attempt in 1 2 3", self.workflow)
         self.assertIn("Re-run reconciliation against the refreshed checkpoint", self.workflow)
 
     def test_never_force_pushes_durable_state(self):
         self.assertNotIn("push --force", self.workflow)
         self.assertNotIn("push -f ", self.workflow)
-        self.assertIn("push origin HEAD:ingestion-state", self.workflow)
+        self.assertIn("push origin HEAD:main", self.workflow)
+        self.assertNotIn("push origin HEAD:ingestion-state", self.workflow)
 
     def test_state_branch_is_separate_from_application_checkout(self):
+        self.assertIn("repository: ${{ vars.STATE_REPOSITORY }}", self.workflow)
+        self.assertIn("ref: main", self.workflow)
         self.assertIn("path: state-checkout", self.workflow)
         self.assertIn("state-checkout/data/ingestion", self.workflow)
 
