@@ -61,7 +61,7 @@ def main():
     result = run_drill(args.state_dir, args.repository_config)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2, sort_keys=True))
     if result["status"] != "passed":
         raise SystemExit(1)
