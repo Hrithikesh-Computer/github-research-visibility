@@ -17,6 +17,7 @@ from build_engineering_knowledge import build_knowledge
 from build_living_portfolio import build_portfolio
 from generate_evidence_content import build as build_content
 from build_dashboard import build as build_dashboard
+from audit_media_review import audit_media
 
 
 def read_jsonl(path):
@@ -103,6 +104,7 @@ def run_pipeline(repository_config, knowledge_config, portfolio_config,
     assets, claims, approvals, content = build_content(
         content_config, repository_config, state, state, state / "content"
     )
+    media_review = audit_media(state)
     dashboard = build_dashboard(repository_config, state, dashboard_dir)
     contract = validate_pipeline_contract(state)
     summary = {
@@ -114,6 +116,11 @@ def run_pipeline(repository_config, knowledge_config, portfolio_config,
             "status": portfolio.get("status"),
         },
         "content": content,
+        "media_review": {
+            "assets": len(media_review),
+            "stale_approvals": sum(x["effective_review_state"] == "stale" for x in media_review),
+            "blocked_assets": sum(x["effective_review_state"] == "blocked" for x in media_review),
+        },
         "dashboard": {
             "projects": len(dashboard.get("projects", [])),
             "content_assets": len(dashboard.get("content_assets", [])),
