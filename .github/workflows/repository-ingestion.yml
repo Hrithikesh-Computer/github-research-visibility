@@ -20,7 +20,7 @@ jobs:
       - name: Check out platform code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: main
 
       - name: Check out persistent ingestion state
         uses: actions/checkout@v4

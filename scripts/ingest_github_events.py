@@ -148,8 +148,9 @@ def normalize_pull_request(repo, item, observed_at):
 def normalize_release(repo, item, observed_at):
     release_id = item.get("id")
     published = item.get("published_at") or item.get("created_at") or observed_at
+    updated = item.get("updated_at") or published
     return _event(
-        repo, "release", release_id, published, published,
+        repo, "release", release_id, updated, published,
         item.get("html_url"),
         title=item.get("name") or item.get("tag_name"),
         summary=item.get("body"),
@@ -201,41 +202,109 @@ class GitHubEventCollector:
             raise RuntimeError(f"Expected a list response for {path}")
         return result
 
-    def _collect_commits(self, repo, previous_sha, observed_at):
-        events = []
-        latest_sha = previous_sha or ""
-        found_checkpoint = False
+    def _collect_commits(self, repo, previous_state, observed_at):
+        """Collect commits without advancing a high-water mark past an unscanned backlog."""
+        previous_sha = previous_state.get("last_seen_commit_sha") or ""
+        target_sha = previous_state.get("commit_scan_target_sha") or ""
+        next_page = int(previous_state.get("commit_scan_next_page") or 1)
         truncated = False
-        page_size = self.page_size if previous_sha else self.bootstrap_limit
-        pages = self.max_pages if previous_sha else 1
+        history_rewritten = False
 
-        for page in range(1, pages + 1):
+        if not previous_sha:
             path = (
                 f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/commits"
-                f"?per_page={page_size}&page={page}"
+                f"?per_page={self.bootstrap_limit}&page=1"
             )
             items = self._get_list(repo, path)
             if not items:
+                return [], {
+                    "last_seen_commit_sha": "",
+                    "commit_scan_target_sha": "",
+                    "commit_scan_next_page": 1,
+                    "commit_scan_truncated": False,
+                    "commit_history_rewritten": False,
+                }
+            events = [normalize_commit(repo, item, observed_at) for item in items if item.get("sha")]
+            checkpoint = items[0].get("sha") or ""
+            return events, {
+                "last_seen_commit_sha": checkpoint,
+                "commit_scan_target_sha": "",
+                "commit_scan_next_page": 1,
+                "commit_scan_truncated": False,
+                "commit_history_rewritten": False,
+            }
+
+        if not target_sha:
+            head_path = (
+                f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/commits"
+                "?per_page=1&page=1"
+            )
+            head_items = self._get_list(repo, head_path)
+            if not head_items or not head_items[0].get("sha"):
+                return [], {
+                    "last_seen_commit_sha": previous_sha,
+                    "commit_scan_target_sha": "",
+                    "commit_scan_next_page": 1,
+                    "commit_scan_truncated": False,
+                    "commit_history_rewritten": False,
+                }
+            target_sha = head_items[0]["sha"]
+            if target_sha == previous_sha:
+                return [], {
+                    "last_seen_commit_sha": previous_sha,
+                    "commit_scan_target_sha": "",
+                    "commit_scan_next_page": 1,
+                    "commit_scan_truncated": False,
+                    "commit_history_rewritten": False,
+                }
+            next_page = 1
+
+        events = []
+        found_checkpoint = False
+        exhausted_history = False
+        for page in range(next_page, next_page + self.max_pages):
+            path = (
+                f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/commits"
+                f"?sha={urllib.parse.quote(target_sha)}"
+                f"&per_page={self.page_size}&page={page}"
+            )
+            items = self._get_list(repo, path)
+            if not items:
+                exhausted_history = True
                 break
-            if page == 1 and items[0].get("sha"):
-                latest_sha = items[0]["sha"]
 
             for item in items:
                 sha = item.get("sha")
-                if previous_sha and sha == previous_sha:
+                if sha == previous_sha:
                     found_checkpoint = True
                     break
                 if sha:
                     events.append(normalize_commit(repo, item, observed_at))
 
-            if found_checkpoint or len(items) < page_size:
+            if found_checkpoint:
                 break
-            if not previous_sha:
+            if len(items) < self.page_size:
+                exhausted_history = True
                 break
-            if page == pages:
-                truncated = True
 
-        return events, latest_sha, truncated
+        if found_checkpoint or exhausted_history:
+            history_rewritten = exhausted_history and not found_checkpoint
+            new_checkpoint = target_sha
+            pending_target = ""
+            pending_page = 1
+        else:
+            new_checkpoint = previous_sha
+            pending_target = target_sha
+            pending_page = next_page + self.max_pages
+            truncated = True
+
+        return events, {
+            "last_seen_commit_sha": new_checkpoint,
+            "commit_scan_target_sha": pending_target,
+            "commit_scan_next_page": pending_page,
+            "commit_scan_truncated": truncated,
+            "commit_history_rewritten": history_rewritten,
+        }
 
     def _collect_updated_endpoint(self, repo, endpoint, event_type, cursor,
                                   normalizer, observed_at, issue_endpoint=False):
@@ -291,8 +360,8 @@ class GitHubEventCollector:
         observed_at = isoformat(self.clock())
         cursors = previous_state.get("cursors") or {}
 
-        commit_events, latest_sha, commit_scan_truncated = self._collect_commits(
-            repo, previous_state.get("last_seen_commit_sha"), observed_at
+        commit_events, commit_state = self._collect_commits(
+            repo, previous_state, observed_at
         )
         pull_events, pull_cursor = self._collect_updated_endpoint(
             repo, "pulls", "pull_request", cursors.get("pull_request"),
@@ -309,8 +378,7 @@ class GitHubEventCollector:
 
         updated_state = {
             "last_successful_poll_at": observed_at,
-            "last_seen_commit_sha": latest_sha,
-            "commit_scan_truncated": commit_scan_truncated,
+            **commit_state,
             "cursors": {
                 "pull_request": pull_cursor,
                 "release": release_cursor,

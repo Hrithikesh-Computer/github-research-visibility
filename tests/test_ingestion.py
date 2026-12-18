@@ -59,6 +59,7 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual(events[0]["event_type"], "commit")
         self.assertEqual(events[0]["source_id"], "1234567890abcdef")
         self.assertEqual(checkpoint["last_seen_commit_sha"], "1234567890abcdef")
+        self.assertEqual(checkpoint["commit_scan_target_sha"], "")
 
     def test_same_commit_is_not_recollected_after_checkpoint(self):
         collector = INGEST.GitHubEventCollector(
@@ -68,6 +69,53 @@ class IngestionTests(unittest.TestCase):
         again, _ = collector.collect_repository(self.repo, checkpoint)
         self.assertEqual(len(events), 1)
         self.assertEqual(again, [])
+
+    def test_incremental_commit_scan_resumes_without_advancing_checkpoint_early(self):
+        pages = {
+            1: [{
+                "sha": "new-commit-a",
+                "html_url": "https://github.com/octocat/example/commit/new-commit-a",
+                "commit": {"message": "new a", "author": {"date": "2026-12-18T09:30:00Z"}},
+            }],
+            2: [{
+                "sha": "old-checkpoint",
+                "html_url": "https://github.com/octocat/example/commit/old-checkpoint",
+                "commit": {"message": "old", "author": {"date": "2026-12-17T09:00:00Z"}},
+            }],
+        }
+
+        def api_get(repo, path):
+            if "/commits?" not in path:
+                return []
+            if "per_page=1" in path:
+                return [{"sha": "new-head"}]
+            query = path.split("?", 1)[1]
+            page = int(next(part.split("=", 1)[1] for part in query.split("&") if part.startswith("page=")))
+            return pages.get(page, [])
+
+        collector = INGEST.GitHubEventCollector(
+            api_get, clock=lambda: self.now, page_size=1, max_pages=1
+        )
+        first_events, first_state = collector._collect_commits(
+            self.repo,
+            {"last_seen_commit_sha": "old-checkpoint"},
+            "2026-12-18T10:00:00Z",
+        )
+        self.assertEqual([e["source_id"] for e in first_events], ["new-commit-a"])
+        self.assertEqual(first_state["last_seen_commit_sha"], "old-checkpoint")
+        self.assertEqual(first_state["commit_scan_target_sha"], "new-head")
+        self.assertEqual(first_state["commit_scan_next_page"], 2)
+        self.assertTrue(first_state["commit_scan_truncated"])
+
+        second_events, second_state = collector._collect_commits(
+            self.repo,
+            {**first_state, "last_seen_commit_sha": "old-checkpoint"},
+            "2026-12-18T10:01:00Z",
+        )
+        self.assertEqual(second_events, [])
+        self.assertEqual(second_state["last_seen_commit_sha"], "new-head")
+        self.assertEqual(second_state["commit_scan_target_sha"], "")
+        self.assertFalse(second_state["commit_scan_truncated"])
 
     def test_event_id_is_stable_for_same_source_revision(self):
         one = INGEST.normalize_pull_request(self.repo, {
