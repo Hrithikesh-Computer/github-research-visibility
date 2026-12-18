@@ -1,0 +1,35 @@
+name: Phase 9 operational reliability tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/collect_operational_metrics.py"
+      - "scripts/backup_ingestion_state.py"
+      - "tests/**"
+      - ".github/workflows/phase-9-tests.yml"
+  push:
+    branches:
+      - "feat/phase-9-operational-reliability"
+    paths:
+      - "scripts/collect_operational_metrics.py"
+      - "scripts/backup_ingestion_state.py"
+      - "tests/**"
+      - ".github/workflows/phase-9-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase-9-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
