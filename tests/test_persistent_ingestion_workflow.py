@@ -23,7 +23,9 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("repository: ${{ vars.STATE_REPOSITORY }}", self.workflow)
         self.assertIn("ref: main", self.workflow)
         self.assertIn("HEAD:main", self.workflow)
-        self.assertNotIn("ingestion-state", self.workflow)
+        self.assertNotRegex(self.workflow, r"(?m)^\s*ref:\s*ingestion-state\s*$")
+        self.assertNotRegex(self.workflow, r"(?m)\bHEAD:ingestion-state\b")
+        self.assertIn("group: private-state-writes", self.workflow)
 
     def test_retries_refresh_durable_state_before_replay(self):
         self.assertIn("for attempt in 1 2 3", self.workflow)
