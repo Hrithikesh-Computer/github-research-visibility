@@ -410,16 +410,30 @@ class GitHubEventCollector:
 
 def load_state(state_dir):
     path = Path(state_dir) / "state.json"
+    if path.is_symlink():
+        raise RuntimeError(f"Ingestion state must not be a symlink: {path}")
     if not path.exists():
         return {"schema_version": 1, "repositories": {}}
-    state = json.loads(path.read_text(encoding="utf-8"))
-    if state.get("schema_version") != 1 or not isinstance(state.get("repositories"), dict):
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Cannot read ingestion state: {path}") from exc
+    if (
+        not isinstance(state, dict)
+        or state.get("schema_version") != 1
+        or not isinstance(state.get("repositories"), dict)
+    ):
         raise RuntimeError(f"Unsupported or malformed ingestion state: {path}")
+    for repository, checkpoint in state["repositories"].items():
+        if not isinstance(repository, str) or not repository.strip() or not isinstance(checkpoint, dict):
+            raise RuntimeError(f"Malformed repository checkpoint in ingestion state: {path}")
     return state
 
 
 def load_event_ids(events_path):
     ids = set()
+    if events_path.is_symlink():
+        raise RuntimeError(f"Ingestion event log must not be a symlink: {events_path}")
     if not events_path.exists():
         return ids
     with events_path.open("r", encoding="utf-8") as handle:
@@ -430,9 +444,11 @@ def load_event_ids(events_path):
                 event = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise RuntimeError(f"Malformed event JSON at {events_path}:{line_number}") from exc
+            if not isinstance(event, dict):
+                raise RuntimeError(f"Event must be a JSON object at {events_path}:{line_number}")
             event_id = event.get("event_id")
-            if not event_id:
-                raise RuntimeError(f"Missing event_id at {events_path}:{line_number}")
+            if not isinstance(event_id, str) or not event_id.strip():
+                raise RuntimeError(f"Missing or invalid event_id at {events_path}:{line_number}")
             ids.add(event_id)
     return ids
 
