@@ -1,0 +1,47 @@
+name: Build engineering dashboard
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 8 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: engineering-dashboard
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out trusted dashboard code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check out private ingestion state
+        uses: actions/checkout@v4
+        with:
+          ref: ingestion-state
+          path: ingestion-state
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build dashboard snapshot
+        run: |
+          python -m py_compile dashboard/build_dashboard.py
+          python dashboard/build_dashboard.py \
+            --repository-config config/repositories.json \
+            --state-dir ingestion-state/data/ingestion \
+            --output-dir dashboard-site \
+            --platform-repo ${{ github.repository }}
+      - name: Package private dashboard artifact
+        run: |
+          cd dashboard-site
+          zip -r ../engineering-intelligence-dashboard.zip .
+      - name: Upload dashboard artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: engineering-intelligence-dashboard
+          path: engineering-intelligence-dashboard.zip
+          retention-days: 7
+          if-no-files-found: error

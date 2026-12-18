@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Build a read-only static dashboard from configured public engineering records."""
+import argparse, datetime as dt, hashlib, json, shutil
+from pathlib import Path
+from urllib.parse import urlparse
+ROOT=Path(__file__).resolve().parent
+def readj(p,default=None):
+ p=Path(p); return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+def readl(p):
+ p=Path(p)
+ if not p.exists(): return []
+ out=[]
+ for n,line in enumerate(p.read_text(encoding="utf-8").splitlines(),1):
+  if line.strip():
+   try: x=json.loads(line)
+   except json.JSONDecodeError as e: raise RuntimeError(f"Malformed JSONL {p}:{n}") from e
+   if not isinstance(x,dict): raise RuntimeError(f"Expected object {p}:{n}")
+   out.append(x)
+ return out
+def read_jsonl(path):
+ return readl(path)
+def validurl(x):
+ u=urlparse(str(x or "")); return u.scheme in ("http","https") and bool(u.netloc)
+def build(registry,state,out,repo="Hrithikesh-Computer/github-research-visibility"):
+ cfg=readj(registry)
+ if cfg.get("schema_version")!=1: raise RuntimeError("Unsupported repository registry")
+ state=Path(state); out=Path(out)
+ public={x["full_name"]:x for x in cfg.get("repositories",[]) if x.get("enabled",True) and x.get("visibility","public")=="public" and x.get("full_name")}
+ projects=[x for x in readl(state/"knowledge_projects.jsonl") if x.get("repository") in public]
+ pbyrepo={x["repository"]:x for x in projects}; pbyid={x["project_id"]:x for x in projects}
+ changes=[x for x in readl(state/"engineering_changes.jsonl") if x.get("repository",{}).get("visibility")=="public" and x.get("repository",{}).get("full_name") in public]
+ changes.sort(key=lambda x:x.get("observed_at",""),reverse=True); cids={x.get("id") for x in changes}
+ events=[x for x in readl(state/"events.jsonl") if x.get("repository") in public and validurl(x.get("source_url"))]
+ events.sort(key=lambda x:x.get("observed_at",""),reverse=True)
+ milestones=[x for x in readl(state/"milestones.jsonl") if x.get("repository") in public]
+ eids={e for x in changes+milestones for e in x.get("evidence_ids",[])}
+ for x in events: eids.add("evidence-"+hashlib.sha256((str(x.get("event_id",""))+"|event").encode()).hexdigest()[:32])
+ evidence=[x for x in readl(state/"evidence.jsonl") if x.get("id") in eids and validurl(x.get("source_url"))]
+ eids={x.get("id") for x in evidence}
+ topics=readl(state/"knowledge_topics.jsonl"); links=[x for x in readl(state/"knowledge_links.jsonl") if set(x.get("evidence_ids",[])).issubset(eids)]
+ decisions=[x for x in readl(state/"decision_candidates.jsonl") if x.get("project_id") in pbyid and set(x.get("evidence_ids",[])).issubset(eids)]
+ patterns=[x for x in readl(state/"pattern_candidates.jsonl") if set(x.get("repositories",[])).issubset(set(public))]
+ questions=[x for x in readl(state/"open_questions.jsonl") if x.get("project_id") in pbyid and set(x.get("evidence_ids",[])).issubset(eids)]
+ portfolio=readj(state/"portfolio"/"portfolio_snapshot.json",{}) or {}
+ portfolio["projects"]=[x for x in portfolio.get("projects",[]) if x.get("repository") in public]
+ portfolio["milestones"]=[x for x in portfolio.get("milestones",[]) if set(x.get("evidence_ids",[])).issubset(eids)]
+ portfolio["research_topics"]=[x for x in portfolio.get("research_topics",[]) if set(x.get("related_project_ids",[])).intersection(pbyid)]
+ cdir=state/"content"; raw=readl(cdir/"content_assets.jsonl"); assets=[]
+ for a in raw:
+  if not a.get("source_change_ids") or not set(a["source_change_ids"]).issubset(cids): continue
+  rel=a.get("body_file","")
+  if not rel.startswith("assets/"): continue
+  f=cdir/rel
+  if not f.is_file(): continue
+  body=f.read_text(encoding="utf-8")
+  if hashlib.sha256(body.encode()).hexdigest()!=a.get("body_sha256"): continue
+  if not set(a.get("evidence_ids",[])).issubset(eids): continue
+  a=dict(a); a["body_markdown"]=body[:120000]; assets.append(a)
+ aids={x["asset_id"] for x in assets}
+ claims=[x for x in readl(cdir/"content_claims.jsonl") if x.get("asset_id") in aids and set(x.get("evidence_ids",[])).issubset(eids)]
+ capprovals=[x for x in readl(cdir/"content_approvals.jsonl") if x.get("asset_id") in aids]
+ mdir=state/"media"; media=[x for x in readl(mdir/"media_manifest.jsonl") if x.get("source_content_asset_id") in aids and set(x.get("evidence_ids",[])).issubset(eids)]
+ mids={x.get("media_id") for x in media}; mapprovals=[x for x in readl(mdir/"media_approvals.jsonl") if x.get("media_id") in mids]
+ aevents=[]
+ for folder,allowed in ((cdir,aids),(mdir,mids)):
+  aevents += [x for x in readl(folder/"approval_events.jsonl") if x.get("asset_id") in allowed]
+ for a in assets:
+  d=next((x for x in capprovals if x.get("asset_id")==a["asset_id"] and x.get("asset_revision")==a.get("asset_revision")),{})
+  a["approval_state"]=d.get("state","draft"); a["approval_reviewer"]=d.get("reviewer")
+ for a in media:
+  d=next((x for x in mapprovals if x.get("media_id")==a.get("media_id")),{})
+  a["approval_state"]=d.get("state","draft"); a["approval_reviewer"]=d.get("reviewer")
+ ps=[]
+ for r,c in public.items():
+  p=pbyrepo.get(r,{}); pid=p.get("project_id")
+  cs=[x for x in changes if x["repository"]["full_name"]==r]; ms=[x for x in milestones if x.get("repository")==r]
+  tids={x.get("target_id") for x in links if x.get("relation")=="associated_with" and x.get("source_id")==pid}
+  ps.append({"project_id":pid or r,"name":p.get("name") or r.split("/")[-1],"repository":r,"description":p.get("description") or c.get("purpose",""),"change_count":len(cs),"milestone_count":len(ms),"evidence_count":len({e for x in cs for e in x.get("evidence_ids",[])}),"latest_change_at":max([x.get("observed_at","") for x in cs],default=None),"research_topics":[x.get("name") for x in topics if x.get("topic_id") in tids],"source_url":"https://github.com/"+r})
+ categories={}
+ for x in changes: categories[x.get("category","other")]=categories.get(x.get("category","other"),0)+1
+ generated=dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00","Z")
+ psummary=readj(state/"portfolio"/"portfolio_summary.json",{}) or {}
+ data={"schema_version":1,"generated_at":generated,"platform_repository":repo,"approval_workflow_url":"https://github.com/"+repo+"/actions/workflows/human-approval.yml","visibility_scope":"Enabled public repositories only. Private repositories and unlinked records are excluded.","pipeline":{"repository_count":len(public),"project_count":len(ps),"event_count":len(events),"engineering_change_count":len(changes),"evidence_count":len(evidence),"research_topic_count":len(topics),"milestone_count":len(milestones),"content_asset_count":len(assets),"media_asset_count":len(media),"pending_content_approvals":sum(x["approval_state"] in ("draft","in_review") for x in assets),"pending_media_approvals":sum(x["approval_state"] in ("draft","in_review") for x in media),"category_counts":categories,"latest_source_observation":max([x.get("observed_at","") for x in changes+events],default=None),"external_publish_actions":False},"projects":ps,"changes":changes[:300],"events":events[:300],"evidence":evidence[:1000],"research_topics":topics,"knowledge_links":links,"milestones":milestones[:500],"decision_candidates":decisions,"pattern_candidates":patterns,"open_questions":questions,"portfolio":portfolio,"content_assets":assets[:100],"content_claims":claims,"content_approvals":capprovals,"media_assets":media,"media_approvals":mapprovals,"approval_events":aevents[:500],"source_summaries":[readj(state/"knowledge_summary.json",{}),psummary,readj(cdir/"content_summary.json",{}),readj(mdir/"media_summary.json",{})]}
+ out.mkdir(parents=True,exist_ok=True)
+ for name in ("index.html","app.js","styles.css","README.md"): shutil.copy2(ROOT/name,out/name)
+ tmp=out/"data.json.tmp"; tmp.write_text(json.dumps(data,indent=2,sort_keys=True)+"\n",encoding="utf-8"); tmp.replace(out/"data.json")
+ return data
+def main():
+ p=argparse.ArgumentParser(description=__doc__); p.add_argument("--repository-config",default="config/repositories.json"); p.add_argument("--state-dir",default="data/ingestion"); p.add_argument("--output-dir",default="dashboard-site"); p.add_argument("--platform-repo",default="Hrithikesh-Computer/github-research-visibility"); a=p.parse_args()
+ d=build(a.repository_config,a.state_dir,a.output_dir,a.platform_repo); print(json.dumps({"repositories":d["pipeline"]["repository_count"],"changes":d["pipeline"]["engineering_change_count"],"evidence":d["pipeline"]["evidence_count"],"content":d["pipeline"]["content_asset_count"],"media":d["pipeline"]["media_asset_count"],"private_sources_included":False,"publishing":False},indent=2))
+if __name__=="__main__": main()
