@@ -14,7 +14,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from benchmark_records import validate_benchmark_record
+try:
+    from .benchmark_records import validate_benchmark_record
+except ImportError:  # Direct script execution from the engine directory
+    from benchmark_records import validate_benchmark_record
 
 ID_RE = re.compile(r"(?:bm|ex|run)-[a-f0-9]{24}$")
 SHA_RE = re.compile(r"[a-f0-9]{64}$")
