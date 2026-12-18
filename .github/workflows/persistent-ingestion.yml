@@ -62,7 +62,7 @@ jobs:
 
             # Always start each attempt from the newest durable checkpoint.
             git -C state-checkout fetch origin main
-            git -C state-checkout reset --hard origin/ingestion-state
+            git -C state-checkout reset --hard origin/main
             rm -rf data/ingestion
             mkdir -p data/ingestion
             if [ -d state-checkout/data/ingestion ]; then
