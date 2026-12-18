@@ -531,6 +531,11 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
             name for name, value in state["repositories"].items()
             if value.get("commit_scan_truncated")
         ],
+        "activity_scan_truncated": {
+            name: value.get("activity_scan_truncated", {})
+            for name, value in state["repositories"].items()
+            if any((value.get("activity_scan_truncated") or {}).values())
+        },
         "events_path": str(events_path),
         "state_path": str(state_dir / "state.json"),
     }
