@@ -4,7 +4,7 @@
 
 The `ingestion-state` branch is the persistence boundary for the polling
 collector. It stores only the collector's operational data under
-`ingestion/` (event JSONL and cursor/checkpoint JSON). Application code and
+`data/ingestion/` (event JSONL and cursor/checkpoint JSON). Application code and
 state are kept on separate branches.
 
 The scheduled/manual workflow:
