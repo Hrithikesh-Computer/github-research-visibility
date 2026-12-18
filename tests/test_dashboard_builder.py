@@ -146,5 +146,27 @@ class DashboardBuilderTests(unittest.TestCase):
             self.assertEqual(data["ingestion_health"]["repositories"], [])
 
 
+    def test_dashboard_exposes_sanitized_integrity_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            self.write_json(state / "operations" / "integrity_report.json", {
+                "schema_version": 1, "status": "warning",
+                "generated_at": "2026-12-18T12:00:00Z",
+                "summary": {"errors": 0, "warnings": 1, "events": 3, "evidence_records": 2},
+                "backup": {"checked": True, "verified": True, "file_count": 4},
+                "findings": [
+                    {"severity": "warning", "code": "stale_ingestion_run", "age_hours": 50},
+                    {"severity": "error", "code": "secret_leak", "message": "do not expose"},
+                ],
+                "secret": "do not expose",
+            })
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["integrity"]["status"], "warning")
+            self.assertEqual(len(data["integrity"]["findings"]), 1)
+            self.assertEqual(data["integrity"]["findings"][0]["code"], "stale_ingestion_run")
+            self.assertNotIn("secret", json.dumps(data["integrity"]))
+            self.assertNotIn("do not expose", json.dumps(data["integrity"]))
+
+
 if __name__ == "__main__":
     unittest.main()
