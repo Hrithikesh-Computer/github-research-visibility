@@ -45,6 +45,7 @@ def request(path,headers,method="GET",payload=None):
     data = json.dumps(payload).encode() if payload is not None else None
     attempts = max(1, int(os.environ.get("GITHUB_API_MAX_ATTEMPTS", "4")))
     timeout = max(1.0, float(os.environ.get("GITHUB_API_TIMEOUT", "30")))
+    retry_safe = method.upper() in {"GET", "HEAD", "OPTIONS", "PUT", "DELETE"}
     for attempt in range(attempts):
         req = urllib.request.Request(API + path, data=data, headers=headers, method=method)
         try:
@@ -54,7 +55,7 @@ def request(path,headers,method="GET",payload=None):
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
                 return None
-            if _is_retryable_http_error(exc) and attempt < attempts - 1:
+            if retry_safe and _is_retryable_http_error(exc) and attempt < attempts - 1:
                 delay = _retry_delay(exc.headers, attempt)
                 print(f"Transient GitHub API HTTP {exc.code} for {path}; retrying in {delay:.1f}s.", file=sys.stderr)
                 time.sleep(delay)
@@ -62,7 +63,7 @@ def request(path,headers,method="GET",payload=None):
             detail = exc.read().decode("utf-8", "replace")
             raise RuntimeError(f"GitHub API {exc.code} for {path}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as exc:
-            if attempt < attempts - 1:
+            if retry_safe and attempt < attempts - 1:
                 delay = min(float(2 ** attempt), 8.0)
                 print(f"Transient GitHub API transport error for {path}; retrying in {delay:.1f}s.", file=sys.stderr)
                 time.sleep(delay)

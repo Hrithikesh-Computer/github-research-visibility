@@ -76,6 +76,16 @@ class GitHubApiRetryTests(unittest.TestCase):
         self.assertEqual(SOURCE._retry_delay({}, 0), 1.0)
         self.assertEqual(SOURCE._retry_delay({}, 5), 8.0)
 
+    def test_post_transport_error_is_not_retried(self):
+        with patch.object(
+            SOURCE.urllib.request,
+            "urlopen",
+            side_effect=urllib.error.URLError("connection lost"),
+        ) as urlopen:
+            with self.assertRaisesRegex(RuntimeError, "after 4 attempts"):
+                SOURCE.request("/issues", SOURCE.BASE_HEADERS, method="POST", payload={"title": "test"})
+        urlopen.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
