@@ -97,9 +97,70 @@ def build(registry,state,out,repo="Hrithikesh-Computer/github-research-visibilit
   ps.append({"project_id":pid or r,"name":p.get("name") or r.split("/")[-1],"repository":r,"description":p.get("description") or c.get("purpose",""),"change_count":len(cs),"milestone_count":len(ms),"evidence_count":len({e for x in cs for e in x.get("evidence_ids",[])}),"latest_change_at":max([x.get("observed_at","") for x in cs],default=None),"research_topics":[x.get("name") for x in topics if x.get("topic_id") in tids],"source_url":"https://github.com/"+r})
  categories={}
  for x in changes: categories[x.get("category","other")]=categories.get(x.get("category","other"),0)+1
+ integrity_report=readj(state/"operations"/"integrity_report.json",{}) or {}
+ if integrity_report and not isinstance(integrity_report,dict): raise RuntimeError("Invalid ingestion integrity report")
+ if integrity_report.get("status") not in (None,"healthy","warning","failed"): raise RuntimeError("Invalid ingestion integrity status")
+ integrity_report={k:v for k,v in integrity_report.items() if k in {"schema_version","generated_at","status","summary","backup","findings"}}
+ safe_integrity_codes = {
+  "invalid_event_id", "duplicate_event_ids", "event_outside_public_allowlist",
+  "checkpoint_outside_public_allowlist", "invalid_repository_checkpoint",
+  "invalid_evidence_reference_list", "missing_evidence_references",
+  "invalid_last_run_status", "stale_ingestion_run", "invalid_last_run_timestamp",
+  "missing_ingestion_run_report", "backup_verification_failed",
+ }
+ integrity_report["findings"]=[
+  {k:v for k,v in x.items() if k in {"severity","code","count","examples","age_hours","repository"}}
+  for x in integrity_report.get("findings",[])
+  if x.get("severity") in ("error","warning") and x.get("code") in safe_integrity_codes
+ ]
+ ingestion_report=readj(state/"operations"/"last_ingestion_run.json",{}) or {}
+ if ingestion_report and not isinstance(ingestion_report,dict): raise RuntimeError("Invalid ingestion run report")
+ if ingestion_report.get("status") not in (None,"success","failed"): raise RuntimeError("Invalid ingestion run status")
+ ingestion_report={k:v for k,v in ingestion_report.items() if k in {"schema_version","run_id","status","started_at","finished_at","repositories_scanned","new_events","checkpoint_committed","event_log_committed","repositories"}}
+ ingestion_report["repositories"]=[{"repository":x.get("repository"),"status":x.get("status"),"events_observed":x.get("events_observed",0),"new_events":x.get("new_events",0),"commit_scan_truncated":bool(x.get("commit_scan_truncated")),"activity_scan_truncated":x.get("activity_scan_truncated",{})} for x in ingestion_report.get("repositories",[]) if x.get("repository") in public]
+ ingestion_report["repositories"]=ingestion_report.get("repositories",[])
+ run_history=[]
+ history_path=state/"operations"/"ingestion_runs.jsonl"
+ for row in readl(history_path):
+  if not isinstance(row,dict) or row.get("status") not in ("success","failed"): continue
+  safe_rows=[]
+  for item in row.get("repositories",[]):
+   if not isinstance(item,dict) or item.get("repository") not in public: continue
+   safe_rows.append({"repository":item.get("repository"),"status":item.get("status"),"events_observed":item.get("events_observed",0),"new_events":item.get("new_events",0),"commit_scan_truncated":bool(item.get("commit_scan_truncated")),"activity_scan_truncated":{k:bool(v) for k,v in (item.get("activity_scan_truncated") or {}).items() if k in ("issues","pull_requests","releases")},"error_type":item.get("error_type")})
+  run_history.append({"run_id":row.get("run_id"),"status":row.get("status"),"started_at":row.get("started_at"),"finished_at":row.get("finished_at"),"repositories_scanned":row.get("repositories_scanned",len(safe_rows)),"new_events":row.get("new_events",sum(x.get("new_events",0) for x in safe_rows)),"checkpoint_committed":bool(row.get("checkpoint_committed")),"event_log_committed":bool(row.get("event_log_committed")),"repositories":safe_rows})
+ run_history.sort(key=lambda x:x.get("finished_at") or x.get("started_at") or "",reverse=True)
+ ingestion_report["history"]=run_history[:100]
+ operational_timeline=[]
+ for row in ingestion_report.get("history",[]):
+  operational_timeline.append({"type":"ingestion","occurred_at":row.get("finished_at") or row.get("started_at"),"status":row.get("status"),"title":"Repository ingestion run","summary":str(row.get("repositories_scanned",0))+" repositories · "+str(row.get("new_events",0))+" new events","run_id":row.get("run_id")})
+ operations_dir=state/"operations"
+ integrity_history_dir=operations_dir/"integrity-history"
+ integrity_files=sorted(integrity_history_dir.glob("integrity-*.json")) if integrity_history_dir.exists() else []
+ if not integrity_files and integrity_report.get("generated_at"):
+  integrity_files=[]
+ for report_file in integrity_files[-100:]:
+  report_row=readj(report_file,{}) or {}
+  if not isinstance(report_row,dict) or report_row.get("status") not in ("healthy","warning","failed"): continue
+  summary=report_row.get("summary") or {}
+  operational_timeline.append({"type":"integrity","occurred_at":report_row.get("generated_at"),"status":report_row.get("status"),"title":"Ingestion integrity audit","summary":str(summary.get("errors",0))+" errors · "+str(summary.get("warnings",0))+" warnings","findings":[{"severity":x.get("severity"),"code":x.get("code"),"count":x.get("count",1)} for x in report_row.get("findings",[]) if x.get("code") in safe_integrity_codes and x.get("severity") in ("error","warning")]})
+ recovery_report=readj(operations_dir/"recovery_drill.json",{}) or {}
+ if isinstance(recovery_report,dict) and recovery_report.get("status") in ("passed","failed"):
+  recovery_summary=recovery_report.get("restored_integrity_summary") or {}
+  operational_timeline.append({"type":"recovery","occurred_at":recovery_report.get("completed_at"),"status":recovery_report.get("status"),"title":"Backup and restore drill","summary":str(recovery_report.get("restored_file_count",0))+" files restored · hash match "+str(bool(recovery_report.get("file_hashes_match"))),"backup_verified":bool(recovery_report.get("backup_verified")),"integrity_status":recovery_report.get("restored_integrity_status")})
+ content_titles={x.get("asset_id"):x.get("title") or x.get("asset_id") for x in assets}
+ media_titles={x.get("media_id"):x.get("source_content_asset_id") or x.get("media_id") for x in media}
+ for event in aevents:
+  kind=event.get("asset_kind")
+  asset_id=event.get("asset_id")
+  allowed=aids if kind=="content" else mids if kind=="media" else set()
+  if asset_id not in allowed: continue
+  operational_timeline.append({"type":"approval","occurred_at":event.get("occurred_at"),"status":event.get("to_state"),"title":"Content approval decision" if kind=="content" else "Media approval decision","summary":str(event.get("action","decision"))+" · "+str(event.get("from_state",""))+" → "+str(event.get("to_state","")),"asset_id":asset_id,"asset_title":content_titles.get(asset_id) if kind=="content" else media_titles.get(asset_id),"actor":event.get("reviewer"),"asset_kind":kind})
+ operational_timeline.sort(key=lambda x:x.get("occurred_at") or "",reverse=True)
+ operational_timeline=operational_timeline[:500]
+ operational_summary={kind:sum(1 for row in operational_timeline if row.get("type")==kind) for kind in ("ingestion","integrity","recovery","approval")}
  generated=dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00","Z")
  psummary=readj(state/"portfolio"/"portfolio_summary.json",{}) or {}
- data={"schema_version":1,"generated_at":generated,"platform_repository":repo,"approval_workflow_url":"https://github.com/"+repo+"/actions/workflows/human-approval.yml","visibility_scope":"Enabled public repositories only. Private repositories and unlinked records are excluded.","pipeline":{"repository_count":len(public),"project_count":len(ps),"event_count":len(events),"engineering_change_count":len(changes),"evidence_count":len(evidence),"research_topic_count":len(topics),"milestone_count":len(milestones),"content_asset_count":len(assets),"media_asset_count":len(media),"pending_content_approvals":sum(x["approval_state"] in ("draft","in_review") for x in assets),"pending_media_approvals":sum(x["approval_state"] in ("draft","in_review") for x in media),"category_counts":categories,"latest_source_observation":max([x.get("observed_at","") for x in changes+events],default=None),"external_publish_actions":False},"projects":ps,"changes":changes[:300],"events":events[:300],"evidence":evidence[:1000],"research_topics":topics,"knowledge_links":links,"milestones":milestones[:500],"decision_candidates":decisions,"pattern_candidates":patterns,"open_questions":questions,"portfolio":portfolio,"content_assets":assets[:100],"content_claims":claims,"content_approvals":capprovals,"media_assets":media,"media_approvals":mapprovals,"approval_events":aevents[:500],"source_summaries":[readj(state/"knowledge_summary.json",{}),psummary,readj(cdir/"content_summary.json",{}),readj(mdir/"media_summary.json",{})]}
+ data={"schema_version":1,"generated_at":generated,"platform_repository":repo,"approval_workflow_url":"https://github.com/"+repo+"/actions/workflows/human-approval.yml","visibility_scope":"Enabled public repositories only. Private repositories and unlinked records are excluded.","pipeline":{"repository_count":len(public),"project_count":len(ps),"event_count":len(events),"engineering_change_count":len(changes),"evidence_count":len(evidence),"research_topic_count":len(topics),"milestone_count":len(milestones),"content_asset_count":len(assets),"media_asset_count":len(media),"pending_content_approvals":sum(x["approval_state"] in ("draft","in_review") for x in assets),"pending_media_approvals":sum(x["approval_state"] in ("draft","in_review") for x in media),"category_counts":categories,"latest_source_observation":max([x.get("observed_at","") for x in changes+events],default=None),"external_publish_actions":False},"projects":ps,"changes":changes[:300],"events":events[:300],"evidence":evidence[:1000],"research_topics":topics,"knowledge_links":links,"milestones":milestones[:500],"decision_candidates":decisions,"pattern_candidates":patterns,"open_questions":questions,"portfolio":portfolio,"content_assets":assets[:100],"content_claims":claims,"content_approvals":capprovals,"media_assets":media,"media_approvals":mapprovals,"approval_events":aevents[:500],"source_summaries":[readj(state/"knowledge_summary.json",{}),psummary,readj(cdir/"content_summary.json",{}),readj(mdir/"media_summary.json",{})],"ingestion_health":ingestion_report,"integrity":integrity_report,"operational_timeline":operational_timeline,"operational_summary":operational_summary}
  out.mkdir(parents=True,exist_ok=True)
  for name in ("index.html","app.js","styles.css","README.md"): shutil.copy2(ROOT/name,out/name)
  tmp=out/"data.json.tmp"; tmp.write_text(json.dumps(data,indent=2,sort_keys=True)+"\n",encoding="utf-8"); tmp.replace(out/"data.json")

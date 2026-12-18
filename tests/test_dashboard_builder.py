@@ -107,5 +107,117 @@ class DashboardBuilderTests(unittest.TestCase):
             self.assertEqual(data["pipeline"]["engineering_change_count"], 0)
 
 
+    def test_dashboard_exposes_sanitized_ingestion_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            report = {
+                "schema_version": 1, "run_id": "run-123", "status": "success",
+                "started_at": "2026-12-18T10:00:00Z", "finished_at": "2026-12-18T10:01:00Z",
+                "repositories_scanned": 1, "new_events": 2,
+                "checkpoint_committed": True, "event_log_committed": True,
+                "repositories": [{
+                    "repository": "owner/public-project", "status": "success",
+                    "events_observed": 3, "new_events": 2,
+                    "commit_scan_truncated": True,
+                    "activity_scan_truncated": {"issues": False},
+                    "error": "must not be exposed",
+                }],
+                "secret": "must not be exposed",
+            }
+            self.write_json(state / "operations" / "last_ingestion_run.json", report)
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["ingestion_health"]["run_id"], "run-123")
+            self.assertEqual(data["ingestion_health"]["repositories"][0]["repository"], "owner/public-project")
+            self.assertNotIn("secret", json.dumps(data["ingestion_health"]))
+            self.assertNotIn("must not be exposed", json.dumps(data["ingestion_health"]))
+            self.assertTrue(data["ingestion_health"]["repositories"][0]["commit_scan_truncated"])
+
+    def test_dashboard_exposes_only_sanitized_ingestion_history_for_public_repositories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            self.write_jsonl(state / "operations" / "ingestion_runs.jsonl", [
+                {"run_id": "public-run", "status": "failed", "started_at": "2026-12-18T10:00:00Z",
+                 "repositories": [{"repository": "owner/public-project", "status": "failed", "error_type": "TimeoutError", "error": "secret"}],
+                 "secret": "do not expose"},
+                {"run_id": "private-run", "status": "success",
+                 "repositories": [{"repository": "owner/private-project", "status": "success"}]}
+            ])
+            data = BUILDER.build(registry, state, output)
+            history = data["ingestion_health"]["history"]
+            self.assertEqual(len(history), 1)
+            self.assertEqual(history[0]["run_id"], "public-run")
+            self.assertEqual(history[0]["repositories"][0]["error_type"], "TimeoutError")
+            self.assertNotIn("secret", json.dumps(history))
+            self.assertNotIn("do not expose", json.dumps(history))
+
+
+    def test_dashboard_aggregates_sanitized_operational_timeline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            operations = state / "operations"
+            self.write_jsonl(operations / "ingestion_runs.jsonl", [
+                {"run_id": "run-public", "status": "success", "started_at": "2026-12-18T10:00:00Z",
+                 "finished_at": "2026-12-18T10:01:00Z", "repositories_scanned": 1, "new_events": 2,
+                 "repositories": [{"repository": "owner/public-project", "status": "success"}]}
+            ])
+            self.write_json(operations / "integrity_report.json", {
+                "status": "healthy", "generated_at": "2026-12-18T10:02:00Z",
+                "summary": {"errors": 0, "warnings": 0}
+            })
+            self.write_json(operations / "recovery_drill.json", {
+                "status": "passed", "completed_at": "2026-12-18T10:03:00Z",
+                "source_file_count": 4, "restored_file_count": 4,
+                "backup_verified": True, "file_hashes_match": True,
+                "restored_integrity_status": "healthy"
+            })
+            self.write_jsonl(state / "content" / "approval_events.jsonl", [
+                {"asset_kind": "content", "asset_id": "asset-public", "occurred_at": "2026-12-18T10:04:00Z",
+                 "action": "approve", "from_state": "in_review", "to_state": "approved",
+                 "reviewer": "reviewer", "notes": "private notes must not appear"}
+            ])
+            data = BUILDER.build(registry, state, output)
+            timeline = data["operational_timeline"]
+            kinds = {row["type"] for row in timeline}
+            self.assertEqual(kinds, {"ingestion", "integrity", "recovery"})
+            self.assertTrue(all("private notes" not in json.dumps(row) for row in timeline))
+            self.assertEqual(data["operational_summary"]["ingestion"], 1)
+            self.assertEqual(data["operational_summary"]["recovery"], 1)
+
+    def test_dashboard_excludes_ingestion_health_for_unconfigured_repositories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            self.write_json(state / "operations" / "last_ingestion_run.json", {
+                "schema_version": 1, "run_id": "run-private", "status": "success",
+                "repositories": [
+                    {"repository": "owner/private-project", "status": "success"},
+                    {"repository": "unknown/repo", "status": "success"},
+                ],
+            })
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["ingestion_health"]["repositories"], [])
+
+
+    def test_dashboard_exposes_sanitized_integrity_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            self.write_json(state / "operations" / "integrity_report.json", {
+                "schema_version": 1, "status": "warning",
+                "generated_at": "2026-12-18T12:00:00Z",
+                "summary": {"errors": 0, "warnings": 1, "events": 3, "evidence_records": 2},
+                "backup": {"checked": True, "verified": True, "file_count": 4},
+                "findings": [
+                    {"severity": "warning", "code": "stale_ingestion_run", "age_hours": 50},
+                    {"severity": "error", "code": "secret_leak", "message": "do not expose"},
+                ],
+                "secret": "do not expose",
+            })
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["integrity"]["status"], "warning")
+            self.assertEqual(len(data["integrity"]["findings"]), 1)
+            self.assertEqual(data["integrity"]["findings"][0]["code"], "stale_ingestion_run")
+            self.assertNotIn("secret", json.dumps(data["integrity"]))
+            self.assertNotIn("do not expose", json.dumps(data["integrity"]))
+
+
 if __name__ == "__main__":
     unittest.main()
