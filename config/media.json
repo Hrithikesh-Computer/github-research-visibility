@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "provider": "tts_ai",
-  "model": "kokoro",
-  "voice": "af_heart",
+  "model": "piper",
+  "voice": "en_US-lessac-medium",
   "language": "en",
   "speed": 1.0,
   "sample_rate": 24000,
   "max_assets_per_run": 1,
-  "max_narration_characters": 450,
+  "max_narration_characters": 4500,
   "voice_instructions": "Read the supplied script verbatim, exactly as written. Use a clear, measured, natural technical-briefing delivery.",
   "voice_disclosure": "This narration uses an AI-generated voice.",
   "video": {
