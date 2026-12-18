@@ -22,20 +22,20 @@ jobs:
         with:
           ref: main
 
-      - name: Check out approved content and evidence ledgers
+      - name: Check out approved content and evidence
         uses: actions/checkout@v4
         with:
           ref: ingestion-state
           path: ingestion-state
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: \${{ secrets.GITHUB_TOKEN }}
           persist-credentials: true
 
-      - name: Check whether the AI media credential is configured
+      - name: Check AI media credential
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
-            echo "OPENAI_API_KEY is not configured. Media generation was skipped." >> "$GITHUB_STEP_SUMMARY"
+            echo "OPENAI_API_KEY is missing; media generation skipped." >> "$GITHUB_STEP_SUMMARY"
             echo "MEDIA_SKIPPED=true" >> "$GITHUB_ENV"
           else
             echo "MEDIA_SKIPPED=false" >> "$GITHUB_ENV"
@@ -64,16 +64,16 @@ jobs:
           python -m py_compile scripts/generate_ai_media.py
           python -m unittest discover -s tests -v
 
-      - name: Generate media only from approved content
+      - name: Generate media from approved content only
         if: env.MEDIA_SKIPPED == 'false'
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
         run: |
           python scripts/generate_ai_media.py \
             --state-dir ingestion-state/data/ingestion \
             --output-dir media-artifacts
 
-      - name: Upload media drafts for review
+      - name: Upload media drafts
         if: env.MEDIA_SKIPPED == 'false'
         uses: actions/upload-artifact@v4
         with:
