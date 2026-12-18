@@ -223,6 +223,15 @@ def build_portfolio(portfolio_config_path, repository_config_path, knowledge_dir
     included_milestones = included_milestones[:max(
         0, int(portfolio_config.get("max_milestones_in_profile", 12))
     )]
+    included_milestone_ids = {item["milestone_id"] for item in included_milestones}
+    profile_projects = [
+        (
+            project,
+            [item for item in project_milestones[project["project_id"]]
+             if item["milestone_id"] in included_milestone_ids],
+        )
+        for project, _ in profile_projects
+    ]
 
     generated_at = generated_at or utc_now()
     snapshot = {
