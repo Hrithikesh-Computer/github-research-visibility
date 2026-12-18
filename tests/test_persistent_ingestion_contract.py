@@ -154,5 +154,35 @@ class PersistentIngestionContractTests(unittest.TestCase):
                 ingestion.run_ingestion(cfg, Path(tmp) / "state", api_get=lambda *_: [])
 
 
+    def test_failed_scan_preserves_existing_checkpoint_and_event_log(self):
+        config = {
+            "schema_version": 1,
+            "repositories": [{"full_name": "example/public", "visibility": "public", "enabled": True}],
+            "private_repository_ingestion": {"enabled": False},
+        }
+        class FailingCollector:
+            def __init__(self, *args, **kwargs): pass
+            def collect_repository(self, *args, **kwargs):
+                raise RuntimeError("temporary GitHub API failure")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "repositories.json"
+            cfg.write_text(json.dumps(config), encoding="utf-8")
+            state_dir = root / "state"
+            state_dir.mkdir()
+            original_state = {
+                "schema_version": 1,
+                "repositories": {"example/public": {"last_seen_commit_sha": "known-good"}},
+            }
+            original_events = '{"event_id":"existing-event"}\\n'
+            (state_dir / "state.json").write_text(json.dumps(original_state), encoding="utf-8")
+            (state_dir / "events.jsonl").write_text(original_events, encoding="utf-8")
+            with patch.object(ingestion, "GitHubEventCollector", FailingCollector):
+                with self.assertRaisesRegex(RuntimeError, "temporary GitHub API failure"):
+                    ingestion.run_ingestion(cfg, state_dir, api_get=lambda *_: [])
+            self.assertEqual(json.loads((state_dir / "state.json").read_text(encoding="utf-8")), original_state)
+            self.assertEqual((state_dir / "events.jsonl").read_text(encoding="utf-8"), original_events)
+
+
 if __name__ == "__main__":
     unittest.main()
