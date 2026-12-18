@@ -67,9 +67,28 @@ def build(registry,state,out,repo="Hrithikesh-Computer/github-research-visibilit
  for a in assets:
   d=next((x for x in capprovals if x.get("asset_id")==a["asset_id"] and x.get("asset_revision")==a.get("asset_revision")),{})
   a["approval_state"]=d.get("state","draft"); a["approval_reviewer"]=d.get("reviewer")
+ content_by_id={x.get("asset_id"):x for x in assets}
  for a in media:
   d=next((x for x in mapprovals if x.get("media_id")==a.get("media_id")),{})
-  a["approval_state"]=d.get("state","draft"); a["approval_reviewer"]=d.get("reviewer")
+  current=content_by_id.get(a.get("source_content_asset_id")); reasons=[]
+  if current is None: reasons.append("source_content_missing")
+  else:
+   if current.get("asset_revision")!=a.get("source_content_revision"): reasons.append("source_content_revision_changed")
+   if sorted(current.get("evidence_ids",[]))!=sorted(a.get("evidence_ids",[])): reasons.append("source_evidence_set_changed")
+  raw_state=d.get("state","draft")
+  a["approval_state"]=raw_state; a["approval_reviewer"]=d.get("reviewer")
+  a["stale_reasons"]=reasons
+  a["effective_review_state"]="stale" if reasons and raw_state=="approved" else ("blocked" if reasons else raw_state)
+  safe_files={}
+  for field,rel in a.get("files",{}).items():
+   parts=Path(str(rel)).parts
+   if len(parts)!=3 or parts[0]!="files" or parts[1]!=a.get("media_id") or any(x in ("..",".") for x in parts): continue
+   source=mdir.joinpath(*parts)
+   if not source.is_file() or source.is_symlink(): continue
+   target=out/"media"/a["media_id"]/source.name
+   target.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(source,target)
+   safe_files[field]="media/"+a["media_id"]+"/"+source.name
+  a["dashboard_files"]=safe_files
  ps=[]
  for r,c in public.items():
   p=pbyrepo.get(r,{}); pid=p.get("project_id")
