@@ -72,6 +72,8 @@ class EngineeringAnalysisTests(unittest.TestCase):
         self.assertEqual(change["category"], "reliability")
         self.assertEqual(change["schema_version"], 2)
         self.assertEqual(change["classification"]["method"], "rule_based_v1")
+        self.assertFalse(change["collection_limits"]["files_truncated"])
+        self.assertEqual(change["collection_limits"]["files_collected"], 2)
         self.assertEqual(change["validation"]["tests_observed"], "yes")
         self.assertEqual(change["validation"]["tests_executed"], "unknown")
         self.assertEqual(change["validation"]["tests_passed"], "unknown")
@@ -79,6 +81,40 @@ class EngineeringAnalysisTests(unittest.TestCase):
         self.assertTrue(set(change["evidence_ids"]).issubset(evidence_ids))
         for observation in change["observations"]:
             self.assertTrue(set(observation["evidence_ids"]).issubset(evidence_ids))
+
+    def test_pull_request_file_collection_paginates_and_reports_truncation(self):
+        seen = []
+
+        def api_get(repo, path):
+            seen.append(path)
+            page = int(path.split("page=")[-1])
+            return [{"filename": f"src/file_{page}_{i}.py"} for i in range(100)]
+
+        files, truncated = ANALYSIS._pull_request_files(
+            self.repo, {**self.event, "source_id": "42"}, api_get, max_pages=2
+        )
+        self.assertEqual(len(files), 200)
+        self.assertTrue(truncated)
+        self.assertEqual(len(seen), 2)
+        self.assertIn("page=2", seen[1])
+
+    def test_pull_request_change_uses_head_commit_url(self):
+        event = {
+            **self.event,
+            "event_type": "pull_request",
+            "source_id": "42",
+            "source_url": "https://github.com/octocat/example/pull/42",
+            "attributes": {"head_sha": "abcdef1234567890"}
+        }
+        evidence, change = ANALYSIS.analyze_event(event, self.repo, FakeApi().get)
+        self.assertEqual(
+            change["source"]["url"],
+            "https://github.com/octocat/example/commit/abcdef1234567890"
+        )
+        self.assertEqual(
+            change["source"]["pull_request_url"],
+            "https://github.com/octocat/example/pull/42"
+        )
 
     def test_documentation_only_is_categorized_as_documentation(self):
         category, signals, method = ANALYSIS.classify_change(

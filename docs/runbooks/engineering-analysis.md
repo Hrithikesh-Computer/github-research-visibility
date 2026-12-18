@@ -22,6 +22,7 @@ Events for issues and releases are preserved as evidence. A normalized engineeri
 
 - GitHub-returned commit titles, PR descriptions, paths, file statuses, stats, and available patches are marked \`observed\`.
 - File metadata without a patch is retained as metadata evidence, not presented as a diff excerpt.
+- Pull-request file collection is bounded to three 100-file pages; commit detail responses are treated conservatively at their API limit. If the bound is reached, `collection_limits.files_truncated=true` records that the file evidence may be incomplete.
 - Classification is deterministic \`rule_based_v1\` triage based on the title and changed paths.
 - The category and summary are marked as inferred.
 - A test path may make \`tests_observed=yes\`; it never makes \`tests_executed=yes\` or \`tests_passed=yes\`.

@@ -233,42 +233,50 @@ def classify_change(title, paths):
 def _commit_files(repo, event, api_get):
     sha = event.get("source_id") or ""
     if not sha:
-        return []
+        return [], False
     path = f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/commits/{urllib.parse.quote(sha)}"
     detail = api_get(repo, path)
     if not isinstance(detail, dict):
-        return []
-    result = []
-    for item in (detail.get("files") or [])[:100]:
-        result.append({
-            "filename": item.get("filename", ""),
-            "status": item.get("status", "modified"),
-            "additions": item.get("additions", 0),
-            "deletions": item.get("deletions", 0),
-            "patch": item.get("patch") or "",
-        })
-    return result
-
-
-def _pull_request_files(repo, event, api_get):
-    number = event.get("source_id")
-    if not number:
-        return []
-    path = (
-        f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/pulls/"
-        f"{urllib.parse.quote(str(number), safe='')}/files?per_page=100&page=1"
-    )
-    items = api_get(repo, path)
-    if not isinstance(items, list):
-        return []
-    return [{
+        return [], False
+    raw_files = detail.get("files") or []
+    result = [{
         "filename": item.get("filename", ""),
         "status": item.get("status", "modified"),
         "additions": item.get("additions", 0),
         "deletions": item.get("deletions", 0),
         "patch": item.get("patch") or "",
-    } for item in items[:100]]
+    } for item in raw_files]
+    # GitHub's commit endpoint has a finite file list. Be conservative when
+    # the response reaches its documented upper bound.
+    return result, len(raw_files) >= 300
 
+
+def _pull_request_files(repo, event, api_get, max_pages=3):
+    number = event.get("source_id")
+    if not number:
+        return [], False
+    collected = []
+    truncated = False
+    for page in range(1, max_pages + 1):
+        path = (
+            f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/pulls/"
+            f"{urllib.parse.quote(str(number), safe='')}/files?per_page=100&page={page}"
+        )
+        items = api_get(repo, path)
+        if not isinstance(items, list):
+            break
+        collected.extend([{
+            "filename": item.get("filename", ""),
+            "status": item.get("status", "modified"),
+            "additions": item.get("additions", 0),
+            "deletions": item.get("deletions", 0),
+            "patch": item.get("patch") or "",
+        } for item in items])
+        if len(items) < 100:
+            break
+        if page == max_pages:
+            truncated = True
+    return collected, truncated
 
 def _change_source_sha(event):
     if event.get("event_type") == "commit":
@@ -284,11 +292,11 @@ def analyze_event(event, repo, api_get):
     primary = event_evidence(event)
     evidence = [primary]
     if event["event_type"] == "commit":
-        files = _commit_files(repo, event, api_get)
+        files, files_truncated = _commit_files(repo, event, api_get)
     elif event["event_type"] == "pull_request":
-        files = _pull_request_files(repo, event, api_get)
+        files, files_truncated = _pull_request_files(repo, event, api_get)
     else:
-        files = []
+        files, files_truncated = [], False
 
     observed_at = event.get("observed_at") or isoformat(utc_now())
     file_records = []
@@ -349,6 +357,10 @@ def analyze_event(event, repo, api_get):
         "classification": {
             "method": method,
             "matched_signals": matched_signals,
+        },
+        "collection_limits": {
+            "files_collected": len(paths),
+            "files_truncated": files_truncated,
         },
         "observations": observations,
         "interpretation": {
