@@ -12,7 +12,7 @@ class PersistentWorkflowSafetyTests(unittest.TestCase):
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
     def test_serializes_ingestion_runs(self):
-        self.assertIn("group: persistent-repository-ingestion", self.workflow)
+        self.assertIn("group: private-state-writes", self.workflow)
         self.assertIn("cancel-in-progress: false", self.workflow)
 
     def test_refreshes_remote_state_before_every_retry(self):
