@@ -117,7 +117,7 @@ class PersistentIngestionContractTests(unittest.TestCase):
     def test_non_object_event_json_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "events.jsonl"
-            path.write_text('[]\\n', encoding="utf-8")
+            path.write_text("[]", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "JSON object"):
                 ingestion.load_event_ids(path)
 
