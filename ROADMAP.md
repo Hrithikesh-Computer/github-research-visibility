@@ -75,10 +75,15 @@ The existing report scripts and workflows stay in place until replacements demon
 - [ ] Introduce bounded LLM synthesis only after the evidence-linked deterministic layer is stable.
 
 ### Phase 4 — living portfolio
-- Generate proposed project summaries, capability evidence, research index, and public profile README.
-- Maintain a timeline of verified milestones and author-confirmed outcomes.
-- Keep private work private by default; require explicit source/destination visibility checks.
-- Show diffs and supporting evidence before any generated portfolio change is merged.
+- [x] Generate project summaries from curated project descriptions and knowledge graph links.
+- [x] Build a public-source-only portfolio snapshot with project, topic, milestone, and evidence references.
+- [x] Generate a GitHub profile README draft without overwriting the public profile repository.
+- [x] Include source-linked observed milestones and explicit provenance/methodology notes.
+- [x] Fail closed on missing evidence lineage, private-source inclusion, or direct-publish configuration.
+- [x] Persist drafts to the separate ingestion-state branch for review.
+- [ ] Add author-confirmed capability claims and a claim-review lifecycle.
+- [ ] Add semantic diffs between successive portfolio snapshots and stale-section detection.
+- [ ] Add a human approval record before copying any generated content into the public profile.
 
 ### Phase 5 — written content production
 - Generate article outlines, technical explainers, research notes, and platform adaptations from approved evidence bundles.

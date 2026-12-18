@@ -1,0 +1,21 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/portfolio_project.schema.json",
+  "title":"PortfolioProjectSummary",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","project_id","name","repository","description","description_source","visibility","research_topic_ids","milestone_ids","evidence_ids","status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "project_id":{"type":"string","minLength":1},
+    "name":{"type":"string","minLength":1},
+    "repository":{"type":"string","minLength":3},
+    "description":{"type":"string"},
+    "description_source":{"const":"curated_knowledge_map"},
+    "visibility":{"const":"public"},
+    "research_topic_ids":{"type":"array","items":{"type":"string"},"uniqueItems":true},
+    "milestone_ids":{"type":"array","items":{"type":"string"},"uniqueItems":true},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"uniqueItems":true},
+    "status":{"const":"draft_requires_review"}
+  }
+}

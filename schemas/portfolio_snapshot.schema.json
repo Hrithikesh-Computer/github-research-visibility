@@ -1,0 +1,19 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/portfolio_snapshot.schema.json",
+  "title":"PortfolioSnapshot",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","snapshot_id","generated_at","visibility_policy","projects","research_topics","milestones","source_counts","status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "snapshot_id":{"type":"string","minLength":1},
+    "generated_at":{"type":"string","format":"date-time"},
+    "visibility_policy":{"const":"public_sources_only"},
+    "projects":{"type":"array","items":{"type":"object","required":["project_id","repository","summary_source","evidence_ids"],"properties":{"project_id":{"type":"string"},"repository":{"type":"string"},"summary_source":{"enum":["curated_description"]},"evidence_ids":{"type":"array","items":{"type":"string"}}}}},
+    "research_topics":{"type":"array","items":{"type":"object","required":["topic_id","name","related_project_ids","evidence_ids"],"properties":{"topic_id":{"type":"string"},"name":{"type":"string"},"related_project_ids":{"type":"array","items":{"type":"string"}},"evidence_ids":{"type":"array","items":{"type":"string"}}}}},
+    "milestones":{"type":"array","items":{"type":"object","required":["milestone_id","project_id","source_url","evidence_ids","occurred_at"],"properties":{"milestone_id":{"type":"string"},"project_id":{"type":"string"},"source_url":{"type":"string","format":"uri"},"evidence_ids":{"type":"array","items":{"type":"string"}},"occurred_at":{"type":"string","format":"date-time"}}}},
+    "source_counts":{"type":"object","required":["evidence_records","engineering_changes","milestones"],"properties":{"evidence_records":{"type":"integer","minimum":0},"engineering_changes":{"type":"integer","minimum":0},"milestones":{"type":"integer","minimum":0}}},
+    "status":{"const":"draft_requires_review"}
+  }
+}
