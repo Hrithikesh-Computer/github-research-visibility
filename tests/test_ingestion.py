@@ -177,6 +177,18 @@ class IngestionTests(unittest.TestCase):
                 read_token=None
             )
 
+    def test_event_log_write_is_append_only_and_atomic(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "events.jsonl"
+            first = {"event_id": "first", "event_type": "commit"}
+            second = {"event_id": "second", "event_type": "issue"}
+            INGEST.append_events_atomic(path, [first])
+            INGEST.append_events_atomic(path, [second])
+            rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            leftovers = list(Path(temp).glob("events.jsonl.*"))
+        self.assertEqual([row["event_id"] for row in rows], ["first", "second"])
+        self.assertEqual(leftovers, [])
+
     def test_run_persists_events_and_deduplicates_repeated_scans(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

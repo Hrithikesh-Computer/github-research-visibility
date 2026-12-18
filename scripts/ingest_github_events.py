@@ -9,6 +9,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import urllib.parse
@@ -431,6 +432,26 @@ def atomic_write_json(path, value):
             os.unlink(temp_name)
 
 
+def append_events_atomic(path, events):
+    """Append JSONL events through a temporary file and atomic replacement."""
+    if not events:
+        return
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as target:
+            if path.exists():
+                with path.open("rb") as source:
+                    shutil.copyfileobj(source, target)
+            for event in events:
+                target.write(json.dumps(event, sort_keys=True).encode("utf-8") + b"\n")
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(temp_name, path)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
 def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
     if config.get("schema_version") != 1:
@@ -478,10 +499,7 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
         updated_repo_state["visibility"] = repo.get("visibility", "public")
         state["repositories"][repo["full_name"]] = updated_repo_state
 
-    if new_events:
-        with events_path.open("a", encoding="utf-8") as handle:
-            for event in new_events:
-                handle.write(json.dumps(event, sort_keys=True) + "\n")
+    append_events_atomic(events_path, new_events)
 
     state["updated_at"] = isoformat(clock())
     atomic_write_json(state_dir / "state.json", state)
