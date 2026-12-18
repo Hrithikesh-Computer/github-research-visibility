@@ -1,0 +1,18 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/content_claim.schema.json",
+  "title":"ContentClaim",
+  "description":"A statement included in a draft and directly supported by one or more source evidence records.",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","claim_id","asset_id","statement","claim_status","evidence_ids","source_urls"],
+  "properties":{
+    "schema_version":{"const":1},
+    "claim_id":{"type":"string","minLength":1},
+    "asset_id":{"type":"string","minLength":1},
+    "statement":{"type":"string","minLength":1},
+    "claim_status":{"enum":["observed","verified","author_confirmed"]},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "source_urls":{"type":"array","items":{"type":"string","format":"uri"},"minItems":1,"uniqueItems":true}
+  }
+}
