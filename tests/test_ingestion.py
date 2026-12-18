@@ -301,11 +301,10 @@ class IngestionTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 INGEST.run_ingestion(config_path, state_dir, api_get=lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("api unavailable")), clock=lambda: self.now)
             history = [json.loads(line) for line in (state_dir / "operations" / "ingestion_runs.jsonl").read_text(encoding="utf-8").splitlines()]
-            state = json.loads((state_dir / "state.json").read_text(encoding="utf-8"))
+            self.assertFalse((state_dir / "state.json").exists())
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0]["status"], "failed")
         self.assertFalse(history[0]["checkpoint_committed"])
-        self.assertEqual(state["repositories"], {})
 
 
 if __name__ == "__main__":
