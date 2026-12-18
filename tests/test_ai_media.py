@@ -96,6 +96,11 @@ class AIMediaTests(unittest.TestCase):
     def test_missing_key_fails_closed(self):
         with tempfile.TemporaryDirectory() as temp:
             config, state, output = self.setup_state(Path(temp))
+            # Exercise the legacy OpenAI adapter explicitly; the default hosted
+            # TTS.ai provider intentionally does not require OPENAI_API_KEY.
+            value = json.loads(config.read_text(encoding="utf-8"))
+            value["provider"] = "openai_realtime"
+            config.write_text(json.dumps(value), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY"):
                 MEDIA.build(config, state, output, "")
 
