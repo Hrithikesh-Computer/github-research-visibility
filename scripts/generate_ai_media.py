@@ -139,44 +139,62 @@ def encode_mp3(wav_path, mp3_path):
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
 def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
-    """Call TTS.ai synchronous REST endpoint; anonymous free requests need no key."""
-    import subprocess
+    """Generate speech with TTS.ai's hosted free-model API and poll the audio job."""
+    import time
     import urllib.error
+    import urllib.parse
     import urllib.request
+
+    def request(url, payload=None):
+        headers = {"Accept": "application/json"}
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+        if api_key:
+            headers["Authorization"] = "Bearer " + api_key
+        req = urllib.request.Request(url, data=payload, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=180) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(1000).decode("utf-8", errors="replace")
+            if exc.code == 429:
+                raise RuntimeError("TTS.ai free quota/rate limit reached; retry after reset.") from exc
+            raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is required to normalize hosted TTS audio")
     pcm_parts = []
-    # Anonymous TTS.ai free-tier limit is 500 characters per request.
+    # Keep anonymous requests below the documented 500-character limit.
     for part in (text[i:i + 450] for i in range(0, len(text), 450)):
         payload = json.dumps({
             "text": part, "model": model, "voice": voice,
             "format": "mp3", "speed": float(speed), "language": language
         }).encode("utf-8")
-        headers = {"Content-Type": "application/json", "Accept": "audio/mpeg"}
-        if api_key:
-            headers["Authorization"] = "Bearer " + api_key
-        request = urllib.request.Request(
-            "https://api.tts.ai/v1/tts/", data=payload, headers=headers, method="POST"
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=180) as response:
-                audio = response.read()
-        except urllib.error.HTTPError as exc:
-            detail = exc.read(1000).decode("utf-8", errors="replace")
-            if exc.code == 429:
-                raise RuntimeError("TTS.ai free-tier quota or rate limit reached; retry after reset.") from exc
-            raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
-        if not audio or audio.lstrip().startswith(b"{"):
-            raise RuntimeError("TTS.ai returned an error or non-audio response")
+        job = json.loads(request("https://api.tts.ai/v1/tts/", payload).decode("utf-8"))
+        job_id = job.get("uuid")
+        if not job_id:
+            raise RuntimeError("TTS.ai response did not include a job UUID")
+        audio_url = None
+        for _ in range(90):
+            poll_url = "https://api.tts.ai/v1/speech/results/?" + urllib.parse.urlencode({"uuid": job_id})
+            result = json.loads(request(poll_url).decode("utf-8"))
+            if result.get("status") == "completed":
+                audio_url = result.get("result_url")
+                break
+            if result.get("status") == "failed":
+                raise RuntimeError("TTS.ai generation failed: " + str(result.get("error", "unknown error")))
+            time.sleep(1.5)
+        if not audio_url:
+            raise RuntimeError("Timed out waiting for TTS.ai audio job")
+        audio = request(audio_url)
         converted = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
              "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
             input=audio, capture_output=True
         )
         if converted.returncode or not converted.stdout:
-            raise RuntimeError("Could not decode TTS.ai audio response")
+            raise RuntimeError("Could not decode TTS.ai audio result")
         pcm_parts.append(converted.stdout)
     if not pcm_parts:
         raise RuntimeError("TTS.ai returned no audio")
