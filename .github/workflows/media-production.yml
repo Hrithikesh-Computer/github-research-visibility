@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify runner prerequisites
-        shell: pwsh
+        shell: powershell
         run: |
           python --version
           if ($LASTEXITCODE -ne 0) { throw "Python 3 is required on the runner." }
@@ -47,12 +47,12 @@ jobs:
           if (!(Test-Path "C:/Windows/Fonts/arialbd.ttf")) { throw "Arial bold font file missing." }
 
       - name: Install Python dependencies
-        shell: pwsh
+        shell: powershell
         working-directory: app
         run: python -m pip install --disable-pip-version-check -r requirements.txt
 
       - name: Validate and test
-        shell: pwsh
+        shell: powershell
         working-directory: app
         run: |
           python -m py_compile scripts/generate_ai_media.py
@@ -61,7 +61,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Test suite failed." }
 
       - name: Generate media from approved content only
-        shell: pwsh
+        shell: powershell
         working-directory: app
         env:
           TTS_AI_API_KEY: ${{ secrets.TTS_AI_API_KEY }}
@@ -70,7 +70,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Media generation failed." }
 
       - name: Persist generated media files into state checkout
-        shell: pwsh
+        shell: powershell
         working-directory: app
         run: |
           python scripts/persist_media_files.py --state-dir ../ingestion-state/data/ingestion --generated-dir media-artifacts
@@ -87,6 +87,6 @@ jobs:
           retention-days: 30
 
       - name: Write review instructions
-        shell: pwsh
+        shell: powershell
         run: |
           "Media files, manifests, and review records were generated as drafts and uploaded as an artifact. Download, inspect, and manually commit the desired files to ingestion-state. No automatic push or publication occurred." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
