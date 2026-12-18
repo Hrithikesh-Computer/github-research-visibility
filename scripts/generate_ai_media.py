@@ -171,10 +171,12 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key="", instructio
     if voice in ("", "auto"):
         query = urllib.parse.urlencode({"model": model, "language": language})
         catalog = json.loads(request("https://api.tts.ai/v1/voices/?" + query).decode("utf-8"))
-        voices = catalog.get("voices", [])
+        voices = catalog if isinstance(catalog, list) else (
+            catalog.get("voices") or catalog.get("results") or catalog.get("data") or []
+        )
         if not voices:
             raise RuntimeError(f"TTS.ai has no listed voices for {model}/{language}")
-        voice = voices[0].get("id")
+        voice = voices[0].get("id") or voices[0].get("voice_id") or voices[0].get("name")
         if not voice:
             raise RuntimeError("TTS.ai voice catalog returned a voice without an ID")
 
