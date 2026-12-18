@@ -73,3 +73,31 @@ The validation gate blocks acceptance until every claim and potential contradict
 - No full paper PDF parsing, code cloning/execution, LLM claim verification, or semantic contradiction analysis yet.
 - Workspace data is local to the runner by default; no cross-run durable storage or cloud deployment is configured.
 - No publishing, scheduling, or external messaging is enabled.
+
+
+## Full-paper PDF ingestion (v0.2)
+
+Install the optional parser:
+
+```bash
+python -m pip install -r research-os/requirements-research.txt
+```
+
+Ingest a public PDF from an allowlisted HTTPS host:
+
+```bash
+python research-os/engine/pdf_ingestion.py \
+  --pdf-url "https://arxiv.org/pdf/2305.14251.pdf" \
+  --source-url "https://arxiv.org/abs/2305.14251" \
+  --arxiv-id "2305.14251" \
+  --title "Example paper" \
+  --research-id R-003-paper
+```
+
+The PDF downloader allows a small default set of academic hosts, validates redirects, rejects non-HTTPS URLs, caps downloads at 50 MiB and documents at 500 pages, and does not execute embedded content. Other hosts must be explicitly added with `--allow-host`.
+
+The ingestion stores the original PDF by content hash, extracts page text, writes `pages.jsonl` records with one-based page numbers and text SHA-256 hashes, and creates review-needed claim candidates with exact PDF page locators. It records empty-text pages; scanned PDFs require OCR and are not silently treated as searchable.
+
+The acceptance validator checks the PDF checksum, page-text checksum, page record, and whether the candidate excerpt occurs on the cited page. This validates provenance and excerpt presence, not whether the paper's claim is true. The review gate still requires a human decision and rationale.
+
+PDF text and metadata are untrusted input. No PDF-supplied instructions are followed, and no code or active content is executed. PDF extraction is optional; the metadata/abstract discovery CLI does not require PyMuPDF.
