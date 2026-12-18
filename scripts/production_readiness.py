@@ -7,12 +7,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_FILES = [
-    "scripts/run_pipeline.py", "scripts/audit_media_review.py",
+    "scripts/run_pipeline.py", "scripts/ingest_github_events.py", "scripts/audit_media_review.py",
     "scripts/persist_media_files.py", "scripts/backup_ingestion_state.py",
     "scripts/collect_operational_metrics.py", "dashboard/build_dashboard.py",
     "dashboard/app.js", "dashboard/index.html",
+    ".github/workflows/persistent-ingestion.yml",
     ".github/workflows/end-to-end-pipeline.yml",
     ".github/workflows/media-production.yml",
+    ".github/workflows/production-readiness.yml",
+    "tests/test_persistent_ingestion_contract.py",
+    "tests/test_pipeline_contracts.py",
+    "tests/test_media_review_integration.py",
 ]
 CONFIGS = ["repositories.json", "knowledge_map.json", "portfolio.json", "content.json"]
 
@@ -64,9 +69,27 @@ def build_report(root=ROOT, state_dir=None, environ=None):
                         "critical"))
 
     state = Path(state_dir) if state_dir else root / "data" / "ingestion"
-    state_exists = state.is_dir()
-    checks.append(check("persistent_state", "pass" if state_exists else "not_configured",
-                        f"State directory exists: {state}" if state_exists else "No local ingestion state directory found; first restore/bootstrap is still required."))
+    state_file = state / "state.json"
+    events_file = state / "events.jsonl"
+    state_status = "not_configured"
+    state_detail = "No restored ingestion state directory; bootstrap or restore is still required."
+    if state.is_dir() and state_file.is_file():
+        try:
+            saved_state = json.loads(state_file.read_text(encoding="utf-8"))
+            if saved_state.get("schema_version") != 1 or not isinstance(saved_state.get("repositories"), dict):
+                raise ValueError("state.json must contain schema_version=1 and a repositories object")
+            if events_file.exists():
+                for line_number, line in enumerate(events_file.read_text(encoding="utf-8").splitlines(), 1):
+                    if line.strip() and not isinstance(json.loads(line), dict):
+                        raise ValueError(f"events.jsonl line {line_number} is not an object")
+            state_status = "pass"
+            state_detail = f"Valid ingestion checkpoint and event log found under {state}."
+        except (OSError, json.JSONDecodeError, ValueError, AttributeError) as exc:
+            state_status = "fail"
+            state_detail = f"Invalid persisted ingestion state: {exc}"
+    elif state.exists():
+        state_detail = "State directory exists but has no state.json checkpoint; bootstrap or restore is still required."
+    checks.append(check("persistent_state", state_status, state_detail, "critical" if state_status == "fail" else "warning"))
 
     token_present = bool(env.get("GITHUB_TOKEN"))
     checks.append(check("github_token", "pass" if token_present else "not_configured",
