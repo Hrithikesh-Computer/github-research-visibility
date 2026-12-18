@@ -85,11 +85,9 @@ class PDFIngestionTests(unittest.TestCase):
             engine.writel(store / "claims.jsonl", [claim])
             pdf_path = store / source["snapshot_path"]
             pdf_path.write_bytes(b"%PDF-1.7 tampered")
-            result = engine.validate_pdf_evidence(
-                claim, store, {source["source_id"]: source},
-                {(page["source_id"], page["document_sha256"], page["page_number"]): page},
-            )
-            self.assertTrue(any(x["code"] == "pdf_checksum_mismatch" for x in result))
+            result = engine.validate_report("R-pdf-test", store)
+            self.assertEqual(result["status"], "blocked")
+            self.assertTrue(any(x["code"] == "pdf_checksum_mismatch" for x in result["findings"]))
 
     def test_download_rejects_non_https_and_unapproved_hosts(self):
         with self.assertRaises(pdf.PDFIngestionError):
