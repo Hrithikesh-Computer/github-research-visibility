@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "profile_readme_target": "Hrithikesh-Computer/Hrithikesh-Computer",
+  "profile_headline": "Engineering research in reliable agentic AI systems, LLM infrastructure, software architecture, and algorithmic correctness.",
+  "intro": "I use this portfolio to document engineering research, system design, problem-solving, and evidence-backed technical work.",
+  "include_project_kinds": ["engineering", "research"],
+  "max_milestones_in_profile": 12,
+  "visibility": {
+    "allow_public_sources": true,
+    "allow_private_sources": false,
+    "publish_directly": false
+  }
+}
