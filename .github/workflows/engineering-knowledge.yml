@@ -9,9 +9,8 @@ permissions:
   contents: write
 
 concurrency:
-  # Serialize every writer that mutates the shared private state repository.
+  # All workflows writing to the shared private state repository use one lock.
   group: private-state-writes
-  cancel-in-progress: false
   cancel-in-progress: false
 
 jobs:
