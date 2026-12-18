@@ -139,28 +139,17 @@ def encode_mp3(wav_path, mp3_path):
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
 def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
-    """Call TTS.ai's synchronous hosted TTS endpoint and decode its audio response."""
+    """Call TTS.ai synchronous REST endpoint; anonymous free requests need no key."""
     import subprocess
     import urllib.error
     import urllib.request
-
-    def chunks(value, limit=450):
-        remaining = value.strip()
-        while remaining:
-            if len(remaining) <= limit:
-                yield remaining
-                break
-            cut = remaining.rfind(" ", 0, limit)
-            if cut < limit // 2:
-                cut = limit
-            yield remaining[:cut].strip()
-            remaining = remaining[cut:].strip()
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is required to normalize hosted TTS audio")
     pcm_parts = []
-    for part in chunks(text):
+    # Anonymous TTS.ai free-tier limit is 500 characters per request.
+    for part in (text[i:i + 450] for i in range(0, len(text), 450)):
         payload = json.dumps({
             "text": part, "model": model, "voice": voice,
             "format": "mp3", "speed": float(speed), "language": language
@@ -176,6 +165,8 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
                 audio = response.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read(1000).decode("utf-8", errors="replace")
+            if exc.code == 429:
+                raise RuntimeError("TTS.ai free-tier quota or rate limit reached; retry after reset.") from exc
             raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
         if not audio or audio.lstrip().startswith(b"{"):
             raise RuntimeError("TTS.ai returned an error or non-audio response")
