@@ -550,7 +550,9 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
                     "checkpoint_committed": False,
                     "event_log_committed": False,
                 }
-                atomic_write_json(state_dir / "operations" / "last_ingestion_run.json", failure_report)
+                operations_dir = state_dir / "operations"
+                atomic_write_json(operations_dir / "last_ingestion_run.json", failure_report)
+                append_events_atomic(operations_dir / "ingestion_runs.jsonl", [failure_report])
                 raise
             added = 0
             for event in events:
@@ -575,7 +577,7 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
 
     state["updated_at"] = isoformat(clock())
     atomic_write_json(state_dir / "state.json", state)
-    atomic_write_json(state_dir / "operations" / "last_ingestion_run.json", {
+    success_report = {
         "schema_version": 1,
         "run_id": run_id,
         "status": "success",
@@ -586,7 +588,10 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
         "new_events": len(new_events),
         "checkpoint_committed": True,
         "event_log_committed": True,
-    })
+    }
+    operations_dir = state_dir / "operations"
+    atomic_write_json(operations_dir / "last_ingestion_run.json", success_report)
+    append_events_atomic(operations_dir / "ingestion_runs.jsonl", [success_report])
 
     counts = {name: 0 for name in EVENT_TYPES}
     for event in new_events:
