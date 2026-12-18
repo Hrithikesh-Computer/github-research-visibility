@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "provider": "tts_ai",
-  "model": "kokoro",
-  "voice": "af_heart",
+  "model": "piper",
+  "voice": "en_US-lessac-medium",
   "language": "en",
   "speed": 1,
   "sample_rate": 24000,
