@@ -1,0 +1,74 @@
+name: Publish approved engineering portfolio
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages-public-portfolio
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out trusted platform code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Require private state repository configuration
+        env:
+          STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+        run: |
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY to a separate private repository."; exit 1; }
+          test -n "$STATE_TOKEN" || { echo "::error::Set STATE_REPOSITORY_READ_TOKEN with read-only access to the private state repository."; exit 1; }
+
+      - name: Check out private state
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
+          path: private-state
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build approved-only static site
+        run: |
+          python -m py_compile scripts/build_public_site.py
+          python scripts/build_public_site.py \
+            --state-dir private-state/data/ingestion \
+            --output-dir public-site \
+            --title "Engineering Notes"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public-site
+
+  deploy:
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
