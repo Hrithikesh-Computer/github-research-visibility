@@ -184,5 +184,66 @@ class PersistentIngestionContractTests(unittest.TestCase):
             self.assertEqual((state_dir / "events.jsonl").read_text(encoding="utf-8"), original_events)
 
 
+    def test_successful_run_writes_run_id_and_per_repository_health_summary(self):
+        config = {
+            "schema_version": 1,
+            "repositories": [{"full_name": "example/public", "visibility": "public", "enabled": True}],
+            "private_repository_ingestion": {"enabled": False},
+        }
+        class Collector:
+            def __init__(self, *args, **kwargs): pass
+            def collect_repository(self, repo, previous):
+                return [], {
+                    "last_successful_poll_at": "2026-01-01T00:00:00Z",
+                    "last_seen_commit_sha": "abc",
+                    "commit_scan_truncated": True,
+                    "activity_scan_truncated": {"issue": False},
+                }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "repositories.json"
+            cfg.write_text(json.dumps(config), encoding="utf-8")
+            state_dir = root / "state"
+            with patch.object(ingestion, "GitHubEventCollector", Collector):
+                result = ingestion.run_ingestion(
+                    cfg, state_dir, api_get=lambda *_: [],
+                    clock=lambda: ingestion.parse_time("2026-01-01T00:00:00Z"),
+                )
+            report_path = state_dir / "operations" / "last_ingestion_run.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertTrue(report["run_id"])
+            self.assertEqual(report["status"], "success")
+            self.assertTrue(report["checkpoint_committed"])
+            self.assertTrue(report["event_log_committed"])
+            self.assertEqual(report["repositories"][0]["repository"], "example/public")
+            self.assertTrue(report["repositories"][0]["commit_scan_truncated"])
+            self.assertEqual(result["new_events"], 0)
+
+    def test_failed_run_writes_failure_summary_without_committing_checkpoints(self):
+        config = {
+            "schema_version": 1,
+            "repositories": [{"full_name": "example/public", "visibility": "public", "enabled": True}],
+            "private_repository_ingestion": {"enabled": False},
+        }
+        class FailingCollector:
+            def __init__(self, *args, **kwargs): pass
+            def collect_repository(self, repo, previous):
+                raise RuntimeError("simulated collection failure")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "repositories.json"
+            cfg.write_text(json.dumps(config), encoding="utf-8")
+            state_dir = root / "state"
+            with patch.object(ingestion, "GitHubEventCollector", FailingCollector):
+                with self.assertRaisesRegex(RuntimeError, "simulated collection failure"):
+                    ingestion.run_ingestion(cfg, state_dir, api_get=lambda *_: [])
+            report = json.loads((state_dir / "operations" / "last_ingestion_run.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "failed")
+            self.assertFalse(report["checkpoint_committed"])
+            self.assertFalse(report["event_log_committed"])
+            self.assertFalse((state_dir / "state.json").exists())
+            self.assertFalse((state_dir / "events.jsonl").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
