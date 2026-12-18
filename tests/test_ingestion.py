@@ -3,9 +3,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import sys
 from datetime import datetime, timezone
 
 MODULE = Path(__file__).parents[1] / "scripts" / "ingest_github_events.py"
+sys.path.insert(0, str(MODULE.parent))
 SPEC = importlib.util.spec_from_file_location("github_ingestion", MODULE)
 INGEST = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INGEST)

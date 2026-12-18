@@ -371,6 +371,15 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
     if not repositories:
         raise RuntimeError("No enabled repositories are configured")
 
+    private_repositories = [r for r in repositories if r.get("visibility", "public") == "private"]
+    private_config = config.get("private_repository_ingestion", {})
+    if private_repositories and not private_config.get("enabled", False):
+        raise RuntimeError("Private repository ingestion is disabled in the repository registry.")
+    if private_repositories and not os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"):
+        raise RuntimeError("Private repositories require GITHUB_REPOSITORY_READ_TOKEN.")
+    if private_repositories and not private_config.get("require_explicit_allowlist", True):
+        raise RuntimeError("Private repository ingestion requires an explicit allowlist.")
+
     state_dir = Path(state_dir)
     state_dir.mkdir(parents=True, exist_ok=True)
     events_path = state_dir / "events.jsonl"
