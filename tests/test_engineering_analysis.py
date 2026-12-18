@@ -103,7 +103,8 @@ class EngineeringAnalysisTests(unittest.TestCase):
             "additions": 10,
             "deletions": 0
         }]}})
-        evidence, change = ANALYSIS.analyze_event(self.event, self.repo, fake.get)
+        event = {**self.event, "title": "Refactor agent structure"}
+        evidence, change = ANALYSIS.analyze_event(event, self.repo, fake.get)
         self.assertEqual(evidence[1]["evidence_type"], "other")
         self.assertIn("No textual patch was returned", evidence[1]["excerpt"])
         self.assertEqual(change["category"], "architecture")
@@ -159,6 +160,24 @@ class EngineeringAnalysisTests(unittest.TestCase):
         self.assertEqual(summary["events_processed"], 1)
         self.assertEqual(summary["events_pending"], 1)
         self.assertEqual(len(pending), 1)
+
+    def test_generated_change_record_passes_json_schema(self):
+        fake = FakeApi({"/commits/": {"files": []}})
+        _, change = ANALYSIS.analyze_event(self.event, self.repo, fake.get)
+        ANALYSIS.validate_record(change, "engineering_change.schema.json")
+
+    def test_malformed_engineering_change_fails_schema_validation(self):
+        with self.assertRaisesRegex(ValueError, "engineering_change.schema.json validation failed"):
+            ANALYSIS.validate_record({"schema_version": 2}, "engineering_change.schema.json")
+
+    def test_append_jsonl_deduplicates_duplicate_ids_within_same_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "events.jsonl"
+            record = {"id": "same", "value": 1}
+            count = ANALYSIS.append_jsonl_atomic(path, [record, record])
+            rows = ANALYSIS.read_jsonl(path)
+        self.assertEqual(count, 1)
+        self.assertEqual(len(rows), 1)
 
     def test_event_and_file_evidence_have_stable_ids(self):
         one = ANALYSIS.event_evidence(self.event)

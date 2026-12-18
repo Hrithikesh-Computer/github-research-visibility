@@ -15,6 +15,8 @@ import tempfile
 import urllib.parse
 from pathlib import Path
 
+from jsonschema import Draft202012Validator, FormatChecker
+
 import generate_visibility_report as github
 from ingest_github_events import api_headers_for_repo
 
@@ -24,8 +26,6 @@ EVENT_EVIDENCE_TYPES = {
     "release": "release",
     "issue": "issue",
 }
-CHANGE_EVENT_TYPES = {"commit", "pull_request"}
-
 CLASSIFICATION_RULES = (
     ("security", r"\bsecurity\b|\bauth(?:entication|orization)?\b|\btoken\b|\bsecret\b|\bpermission\b|\bcredential\b|\bencrypt(?:ion)?\b|\binjection\b|\bcve\b|\bowasp\b"),
     ("reliability", r"\bretr(?:y|ies)\b|\btimeout\b|\bbackoff\b|\brate.?limit\b|\bcircuit.?breaker\b|\bresilien(?:ce|t)\b|\bfailover\b|\brollback\b|\brecovery\b|\bidempot(?:ent|ency)\b|\bdead.?letter\b"),
@@ -45,6 +45,28 @@ def isoformat(value):
     if isinstance(value, str):
         return value
     return value.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+SCHEMA_DIR = Path(__file__).resolve().parents[1] / "schemas"
+
+
+def load_schema(name):
+    path = SCHEMA_DIR / name
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    return schema
+
+
+def validate_record(record, schema_name):
+    schema = load_schema(schema_name)
+    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    errors = sorted(validator.iter_errors(record), key=lambda error: list(error.path))
+    if errors:
+        details = "; ".join(
+            f"{'/'.join(str(part) for part in error.path) or '<root>'}: {error.message}"
+            for error in errors[:5]
+        )
+        raise ValueError(f"{schema_name} validation failed: {details}")
 
 
 def stable_id(prefix, *parts):
@@ -104,10 +126,13 @@ def append_jsonl_atomic(path, records, id_field="id"):
         for record in read_jsonl(path):
             if record.get(id_field):
                 existing_ids.add(record[id_field])
-    new_records = [
-        record for record in records
-        if record.get(id_field) and record[id_field] not in existing_ids
-    ]
+    new_records = []
+    seen_ids = set(existing_ids)
+    for record in records:
+        record_id = record.get(id_field)
+        if record_id and record_id not in seen_ids:
+            new_records.append(record)
+            seen_ids.add(record_id)
     if not new_records:
         return 0
 
@@ -137,7 +162,7 @@ def event_evidence(event):
     text = "\n".join(part for part in (event.get("title"), event.get("summary")) if part)
     excerpt = text[:1200]
     observed_at = event.get("observed_at") or isoformat(utc_now())
-    return {
+    record = {
         "schema_version": 1,
         "id": stable_id("evidence", event.get("event_id"), "event"),
         "evidence_type": evidence_type,
@@ -150,6 +175,8 @@ def event_evidence(event):
         "supports_claim_ids": [],
         "collector_version": "github-event-ingestion-v1",
     }
+    validate_record(record, "evidence_record.schema.json")
+    return record
 
 
 def file_evidence(event, file_record, observed_at):
@@ -162,7 +189,7 @@ def file_evidence(event, file_record, observed_at):
         f"deletions={file_record.get('deletions', 0)}. No textual patch was returned."
     )
     source_ref = f"{event.get('source_id', '')}:{path}"
-    return {
+    record = {
         "schema_version": 1,
         "id": stable_id("evidence", event.get("event_id"), "file", path, excerpt),
         "evidence_type": "diff_excerpt" if patch else "other",
@@ -175,6 +202,8 @@ def file_evidence(event, file_record, observed_at):
         "supports_claim_ids": [],
         "collector_version": "github-event-ingestion-v1",
     }
+    validate_record(record, "evidence_record.schema.json")
+    return record
 
 
 def classify_change(title, paths):
@@ -295,9 +324,13 @@ def analyze_event(event, repo, api_get):
         "test" in path.lower() or "spec" in path.lower() for path in paths
     ) else "no"
     pull_request_url = event.get("source_url") if event.get("event_type") == "pull_request" else None
+    commit_url = f"https://github.com/{event['repository']}/commit/{source_sha}"
     source = {
         "commit_sha": source_sha,
-        "url": valid_source_url(event.get("source_url"), event["repository"]),
+        "url": valid_source_url(
+            commit_url if event.get("event_type") == "pull_request" else event.get("source_url"),
+            event["repository"],
+        ),
     }
     if pull_request_url:
         source["pull_request_url"] = valid_source_url(pull_request_url, event["repository"])
@@ -344,6 +377,7 @@ def analyze_event(event, repo, api_get):
         "confidence": 0.35 if category != "other" else 0.15,
         "lifecycle_status": "observed",
     }
+    validate_record(change, "engineering_change.schema.json")
     return evidence, change
 
 
@@ -372,6 +406,8 @@ def run_analysis(config_path, state_dir, api_get=None, max_events=20):
     state_dir = Path(state_dir)
     events_path = state_dir / "events.jsonl"
     events = read_jsonl(events_path)
+    event_schema = load_schema("github_event.schema.json")
+    event_validator = Draft202012Validator(event_schema, format_checker=FormatChecker())
     evidence_path = state_dir / "evidence.jsonl"
     changes_path = state_dir / "engineering_changes.jsonl"
     processed_path = state_dir / "processed_events.jsonl"
@@ -379,25 +415,36 @@ def run_analysis(config_path, state_dir, api_get=None, max_events=20):
     existing_processed = {
         item.get("event_id") for item in read_jsonl(processed_path) if item.get("event_id")
     }
+    scheduled_processed = set(existing_processed)
     api_get = api_get or make_api_get(os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"))
     new_evidence = []
     new_changes = []
     new_processed = []
     skipped_unconfigured = 0
+    events_pending = 0
     remaining_budget = max(1, int(max_events))
 
     for event in events:
         event_id = event.get("event_id")
-        if not event_id or event_id in existing_processed:
+        if not event_id or event_id in scheduled_processed:
             continue
+        event_errors = list(event_validator.iter_errors(event))
+        if event_errors:
+            first_error = event_errors[0]
+            raise ValueError(
+                f"Input event {event_id} does not match github_event.schema.json: "
+                f"{first_error.message}"
+            )
         repo = repositories.get(event.get("repository"))
         if repo is None:
             skipped_unconfigured += 1
             continue
         if remaining_budget <= 0:
+            events_pending += 1
             continue
         evidence, change = analyze_event(event, repo, api_get)
         remaining_budget -= 1
+        scheduled_processed.add(event_id)
         new_evidence.extend(evidence)
         if change:
             new_changes.append(change)
@@ -416,7 +463,7 @@ def run_analysis(config_path, state_dir, api_get=None, max_events=20):
         "schema_version": 1,
         "events_available": len(events),
         "events_processed": processed_written,
-        "events_pending": max(0, len(events) - len(existing_processed) - processed_written - skipped_unconfigured),
+        "events_pending": events_pending,
         "max_events_per_run": max_events,
         "events_skipped_unconfigured": skipped_unconfigured,
         "evidence_records_written": evidence_written,
