@@ -38,12 +38,15 @@ The existing report scripts and workflows stay in place until replacements demon
 **Exit criteria:** CI passes, retry behaviour is unit-tested, schemas parse, report generation retains its current purpose, and scheduled/manual workflows are preserved.
 
 ### Phase 1 — repository ingestion
-- Add a canonical repository registry and stable repository IDs.
-- Add event records for push, pull request, release, and issue activity.
-- Deduplicate by provider delivery ID and source object ID.
-- Persist events before processing; process asynchronously with bounded retries.
-- Reconcile periodically against GitHub so missed webhook deliveries can be recovered.
-- Add private-repository support only through an authenticated read-only integration, explicit allowlists, and tested permission boundaries.
+- [x] Add an explicit repository registry for the personal public-repository scope.
+- [x] Poll commits, pull requests, releases, and issues on a scheduled/manual workflow.
+- [x] Normalize records with stable IDs and source URLs.
+- [x] Persist an append-only event log and per-repository checkpoints on a separate branch.
+- [x] Deduplicate repeated observations and mutable issue/PR revisions.
+- [x] Resume commit backlog scans from a pinned target SHA and page cursor.
+- [x] Keep private repositories disabled unless explicitly allowlisted and a separate read token is configured.
+- [ ] Replace polling with signed GitHub webhooks once a durable receiver is deployed.
+- [ ] Add an explicit dead-letter/replay surface and monitor missed-event reconciliation.
 
 ### Phase 2 — evidence and engineering-change engine
 - Normalize commits and pull requests into engineering-change records.
