@@ -39,5 +39,17 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("permissions:" + chr(10) + "  contents: write", self.workflow)
 
 
+    def test_retries_are_bounded_and_refresh_durable_state_before_replay(self):
+        self.assertIn("for attempt in 1 2 3", self.workflow)
+        self.assertIn("git -C state-checkout fetch origin ingestion-state", self.workflow)
+        self.assertIn("git -C state-checkout reset --hard origin/ingestion-state", self.workflow)
+        self.assertIn("python scripts/ingest_github_events.py --config config/repositories.json", self.workflow)
+        self.assertIn("Unable to persist ingestion state after three attempts", self.workflow)
+
+    def test_retry_does_not_force_push(self):
+        self.assertNotIn("--force", self.workflow)
+        self.assertNotIn("push -f ", self.workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
