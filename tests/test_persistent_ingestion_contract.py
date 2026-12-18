@@ -114,6 +114,33 @@ class PersistentIngestionContractTests(unittest.TestCase):
             self.assertFalse((state_dir / "state.json").exists())
             self.assertFalse((state_dir / "events.jsonl").exists())
 
+    def test_non_object_event_json_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            path.write_text('[]\\n', encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "JSON object"):
+                ingestion.load_event_ids(path)
+
+    def test_malformed_repository_checkpoint_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            (state_dir / "state.json").write_text(
+                json.dumps({"schema_version": 1, "repositories": {"example/public": []}}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "Malformed repository checkpoint"):
+                ingestion.load_state(state_dir)
+
+    def test_symlinked_event_log_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "real.jsonl"
+            target.write_text("", encoding="utf-8")
+            link = root / "events.jsonl"
+            link.symlink_to(target)
+            with self.assertRaisesRegex(RuntimeError, "must not be a symlink"):
+                ingestion.load_event_ids(link)
+
     def test_private_repository_stays_disabled_by_default(self):
         config = {
             "schema_version": 1,
