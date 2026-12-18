@@ -52,7 +52,13 @@ class MediaReviewIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); generated=root/"generated"; outside=root/"outside.mp3"
             generated.mkdir(); outside.write_bytes(b"outside")
-            (generated/"linked.mp3").symlink_to(outside)
+            try:
+                (generated/"linked.mp3").symlink_to(outside)
+            except OSError as exc:
+                # Creating symlinks on Windows may require Developer Mode or SeCreateSymbolicLinkPrivilege.
+                if getattr(exc, "winerror", None) == 1314 or exc.errno in (1, 13):
+                    self.skipTest("Symlink creation is not permitted for this Windows runner account.")
+                raise
             self.write(root/"state/media/media_manifest.jsonl",[{"media_id":"media-id","files":{"audio_mp3":"linked.mp3"}}])
             with self.assertRaisesRegex(ValueError,"Symlink"):
                 sync_media_files(root/"state",generated)

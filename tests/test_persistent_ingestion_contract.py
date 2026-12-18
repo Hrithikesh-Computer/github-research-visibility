@@ -137,7 +137,13 @@ class PersistentIngestionContractTests(unittest.TestCase):
             target = root / "real.jsonl"
             target.write_text("", encoding="utf-8")
             link = root / "events.jsonl"
-            link.symlink_to(target)
+            try:
+                link.symlink_to(target)
+            except OSError as exc:
+                # Creating symlinks on Windows may require Developer Mode or SeCreateSymbolicLinkPrivilege.
+                if getattr(exc, "winerror", None) == 1314 or exc.errno in (1, 13):
+                    self.skipTest("Symlink creation is not permitted for this Windows runner account.")
+                raise
             with self.assertRaisesRegex(RuntimeError, "must not be a symlink"):
                 ingestion.load_event_ids(link)
 
