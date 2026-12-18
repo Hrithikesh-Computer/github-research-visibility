@@ -87,7 +87,7 @@ class IngestionTests(unittest.TestCase):
         def api_get(repo, path):
             if "/commits?" not in path:
                 return []
-            if "per_page=1" in path:
+            if "sha=" not in path:
                 return [{"sha": "new-head"}]
             query = path.split("?", 1)[1]
             page = int(next(part.split("=", 1)[1] for part in query.split("&") if part.startswith("page=")))
