@@ -63,7 +63,24 @@ jobs:
             # Re-run reconciliation against the refreshed checkpoint. The
             # collector's stable event IDs make replay safe and idempotent.
             INGESTION_STATE_DIR=data/ingestion python scripts/ingest_github_events.py --config config/repositories.json
-            python scripts/audit_ingestion_integrity.py --state-dir data/ingestion --repository-config config/repositories.json
+
+            # Verify a backup before persisting; keep the archive outside the
+            # source tree and runner workspace state branch.
+            BACKUP_PATH="$RUNNER_TEMP/ingestion-state-attempt-${attempt}.tar.gz"
+            python scripts/backup_ingestion_state.py create --source data/ingestion --output "$BACKUP_PATH"
+            python scripts/backup_ingestion_state.py verify --archive "$BACKUP_PATH"
+            python scripts/audit_ingestion_integrity.py \
+              --state-dir data/ingestion \
+              --repository-config config/repositories.json \
+              --backup "$BACKUP_PATH" \
+              --history-dir data/ingestion/operations/integrity-history
+
+            # Restore into a temporary directory, compare hashes, and audit
+            # the restored copy. This drill never overwrites live ingestion state.
+            python scripts/verify_ingestion_recovery.py \
+              --state-dir data/ingestion \
+              --repository-config config/repositories.json \
+              --output data/ingestion/operations/recovery_drill.json
 
             mkdir -p state-checkout/data/ingestion
             rsync -a --delete data/ingestion/ state-checkout/data/ingestion/
