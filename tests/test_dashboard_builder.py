@@ -107,5 +107,44 @@ class DashboardBuilderTests(unittest.TestCase):
             self.assertEqual(data["pipeline"]["engineering_change_count"], 0)
 
 
+    def test_dashboard_exposes_sanitized_ingestion_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            report = {
+                "schema_version": 1, "run_id": "run-123", "status": "success",
+                "started_at": "2026-12-18T10:00:00Z", "finished_at": "2026-12-18T10:01:00Z",
+                "repositories_scanned": 1, "new_events": 2,
+                "checkpoint_committed": True, "event_log_committed": True,
+                "repositories": [{
+                    "repository": "owner/public-project", "status": "success",
+                    "events_observed": 3, "new_events": 2,
+                    "commit_scan_truncated": True,
+                    "activity_scan_truncated": {"issues": False},
+                    "error": "must not be exposed",
+                }],
+                "secret": "must not be exposed",
+            }
+            self.write_json(state / "operations" / "last_ingestion_run.json", report)
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["ingestion_health"]["run_id"], "run-123")
+            self.assertEqual(data["ingestion_health"]["repositories"][0]["repository"], "owner/public-project")
+            self.assertNotIn("secret", json.dumps(data["ingestion_health"]))
+            self.assertNotIn("must not be exposed", json.dumps(data["ingestion_health"]))
+            self.assertTrue(data["ingestion_health"]["repositories"][0]["commit_scan_truncated"])
+
+    def test_dashboard_excludes_ingestion_health_for_unconfigured_repositories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            self.write_json(state / "operations" / "last_ingestion_run.json", {
+                "schema_version": 1, "run_id": "run-private", "status": "success",
+                "repositories": [
+                    {"repository": "owner/private-project", "status": "success"},
+                    {"repository": "unknown/repo", "status": "success"},
+                ],
+            })
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["ingestion_health"]["repositories"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
