@@ -1,5 +1,5 @@
 import unittest
-from research_os.engine.benchmark_table_candidates import extract_benchmark_candidates
+from engine.benchmark_table_candidates import extract_benchmark_candidates
 
 SOURCE = "src-0123456789abcdef01234567"
 
