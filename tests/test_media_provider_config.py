@@ -9,8 +9,9 @@ class MediaProviderConfigTests(unittest.TestCase):
         config = json.loads((ROOT / "config" / "media.json").read_text(encoding="utf-8"))
         self.assertEqual(config["provider"], "tts_ai")
         self.assertTrue(config["model"])
-        self.assertTrue(config["voice"])
-        self.assertLessEqual(config["max_narration_characters"], 4500)
+        self.assertEqual(config["voice"], "auto")
+        self.assertEqual(config["model"], "piper")
+        self.assertLessEqual(config["max_narration_characters"], 450)
         self.assertLessEqual(config["max_assets_per_run"], 1)
         policy = config["publishing"]
         self.assertIs(policy["direct_publish"], False)
