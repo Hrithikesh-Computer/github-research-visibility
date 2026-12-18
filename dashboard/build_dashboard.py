@@ -127,7 +127,9 @@ def build(registry,state,out,repo="Hrithikesh-Computer/github-research-visibilit
   for item in row.get("repositories",[]):
    if not isinstance(item,dict) or item.get("repository") not in public: continue
    safe_rows.append({"repository":item.get("repository"),"status":item.get("status"),"events_observed":item.get("events_observed",0),"new_events":item.get("new_events",0),"commit_scan_truncated":bool(item.get("commit_scan_truncated")),"activity_scan_truncated":{k:bool(v) for k,v in (item.get("activity_scan_truncated") or {}).items() if k in ("issues","pull_requests","releases")},"error_type":item.get("error_type")})
-  run_history.append({"run_id":row.get("run_id"),"status":row.get("status"),"started_at":row.get("started_at"),"finished_at":row.get("finished_at"),"repositories_scanned":row.get("repositories_scanned",len(safe_rows)),"new_events":row.get("new_events",sum(x.get("new_events",0) for x in safe_rows)),"checkpoint_committed":bool(row.get("checkpoint_committed")),"event_log_committed":bool(row.get("event_log_committed")),"repositories":safe_rows})
+  # Do not expose runs that contain no configured public repositories.
+  if not safe_rows: continue
+  run_history.append({"run_id":row.get("run_id"),"status":row.get("status"),"started_at":row.get("started_at"),"finished_at":row.get("finished_at"),"repositories_scanned":len(safe_rows),"new_events":sum(x.get("new_events",0) for x in safe_rows),"checkpoint_committed":bool(row.get("checkpoint_committed")),"event_log_committed":bool(row.get("event_log_committed")),"repositories":safe_rows})
  run_history.sort(key=lambda x:x.get("finished_at") or x.get("started_at") or "",reverse=True)
  ingestion_report["history"]=run_history[:100]
  operational_timeline=[]
@@ -137,9 +139,10 @@ def build(registry,state,out,repo="Hrithikesh-Computer/github-research-visibilit
  integrity_history_dir=operations_dir/"integrity-history"
  integrity_files=sorted(integrity_history_dir.glob("integrity-*.json")) if integrity_history_dir.exists() else []
  if not integrity_files and integrity_report.get("generated_at"):
-  integrity_files=[]
+  # The latest report is also the only retained report on fresh installs.
+  integrity_files=[None]
  for report_file in integrity_files[-100:]:
-  report_row=readj(report_file,{}) or {}
+  report_row=(integrity_report if report_file is None else readj(report_file,{})) or {}
   if not isinstance(report_row,dict) or report_row.get("status") not in ("healthy","warning","failed"): continue
   summary=report_row.get("summary") or {}
   operational_timeline.append({"type":"integrity","occurred_at":report_row.get("generated_at"),"status":report_row.get("status"),"title":"Ingestion integrity audit","summary":str(summary.get("errors",0))+" errors · "+str(summary.get("warnings",0))+" warnings","findings":[{"severity":x.get("severity"),"code":x.get("code"),"count":x.get("count",1)} for x in report_row.get("findings",[]) if x.get("code") in safe_integrity_codes and x.get("severity") in ("error","warning")]})
