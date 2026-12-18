@@ -394,7 +394,7 @@ def analyze_event(event, repo, api_get):
     return evidence, change
 
 
-def load_registry(config_path):
+def load_registry(config_path, read_token=None):
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
     if config.get("schema_version") != 1:
         raise RuntimeError("Unsupported repository registry schema_version")
@@ -403,6 +403,17 @@ def load_registry(config_path):
         for item in config.get("repositories", [])
         if item.get("enabled", True)
     }
+    private_repositories = [
+        item for item in repositories.values()
+        if item.get("visibility", "public") == "private"
+    ]
+    private_config = config.get("private_repository_ingestion", {})
+    if private_repositories and not private_config.get("enabled", False):
+        raise RuntimeError("Private repository analysis is disabled in the repository registry.")
+    if private_repositories and not private_config.get("require_explicit_allowlist", True):
+        raise RuntimeError("Private repository analysis requires an explicit allowlist.")
+    if private_repositories and not read_token:
+        raise RuntimeError("Private repository analysis requires GITHUB_REPOSITORY_READ_TOKEN.")
     return repositories
 
 
@@ -413,7 +424,7 @@ def make_api_get(read_token=None):
 
 
 def run_analysis(config_path, state_dir, api_get=None, max_events=20):
-    repositories = load_registry(config_path)
+    repositories = load_registry(config_path, os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"))
     if not repositories:
         raise RuntimeError("No enabled repositories are configured")
     state_dir = Path(state_dir)

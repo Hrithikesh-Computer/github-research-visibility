@@ -49,6 +49,30 @@ class EngineeringAnalysisTests(unittest.TestCase):
             "attributes": {"commit_sha": "abcdef1234567890"},
         }
 
+    def test_private_registry_requires_explicit_enablement_and_read_token(self):
+        config = {
+            "schema_version": 1,
+            "repositories": [{
+                "full_name": "octocat/private",
+                "visibility": "private",
+                "enabled": True
+            }]
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "repositories.json"
+            path.write_text(json.dumps(config), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Private repository analysis is disabled"):
+                ANALYSIS.load_registry(path)
+            config["private_repository_ingestion"] = {
+                "enabled": True,
+                "require_explicit_allowlist": True
+            }
+            path.write_text(json.dumps(config), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "requires GITHUB_REPOSITORY_READ_TOKEN"):
+                ANALYSIS.load_registry(path)
+            repositories = ANALYSIS.load_registry(path, read_token="read-only-token")
+        self.assertIn("octocat/private", repositories)
+
     def test_retry_commit_is_classified_as_reliability(self):
         fake = FakeApi({"/commits/": {
             "files": [
