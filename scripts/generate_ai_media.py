@@ -141,17 +141,17 @@ def encode_mp3(wav_path, mp3_path):
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
 def tts_ai_audio(text, model, voice, language, speed=1.0, api_key="", instructions=""):
-    """Generate speech with TTS.ai's hosted free-model API and poll the audio job."""
+    """Generate speech using the hosted TTS.ai free Piper API."""
     import time
     import urllib.error
     import urllib.parse
     import urllib.request
 
-    def request(url, payload=None, authenticate=True):
+    def request(url, payload=None):
         headers = {"Accept": "application/json"}
         if payload is not None:
             headers["Content-Type"] = "application/json"
-        if api_key and authenticate:
+        if api_key:
             headers["Authorization"] = "Bearer " + api_key
         req = urllib.request.Request(url, data=payload, headers=headers)
         try:
@@ -160,14 +160,26 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key="", instructio
         except urllib.error.HTTPError as exc:
             detail = exc.read(1000).decode("utf-8", errors="replace")
             if exc.code == 429:
-                raise RuntimeError("TTS.ai free quota/rate limit reached; retry after reset.") from exc
+                raise RuntimeError("TTS.ai free-tier rate limit reached. Wait before retrying.") from exc
             raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is required to normalize hosted TTS audio")
+
+    # Resolve a real provider voice ID instead of assuming a voice name.
+    if voice in ("", "auto"):
+        query = urllib.parse.urlencode({"model": model, "language": language})
+        catalog = json.loads(request("https://api.tts.ai/v1/voices/?" + query).decode("utf-8"))
+        voices = catalog.get("voices", [])
+        if not voices:
+            raise RuntimeError(f"TTS.ai has no listed voices for {model}/{language}")
+        voice = voices[0].get("id")
+        if not voice:
+            raise RuntimeError("TTS.ai voice catalog returned a voice without an ID")
+
+    # Anonymous requests are capped at 500 characters; keep each request below that.
     pcm_parts = []
-    # Keep anonymous requests below the documented 500-character limit.
     for part in (text[i:i + 450] for i in range(0, len(text), 450)):
         payload = json.dumps({
             "text": part, "model": model, "voice": voice,
@@ -190,10 +202,10 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key="", instructio
             time.sleep(1.5)
         if not audio_url:
             raise RuntimeError("Timed out waiting for TTS.ai audio job")
-        parsed_audio_url = urllib.parse.urlparse(audio_url)
-        if parsed_audio_url.scheme != "https" or parsed_audio_url.hostname != "api.tts.ai":
+        parsed = urllib.parse.urlparse(audio_url)
+        if parsed.scheme != "https" or parsed.hostname != "api.tts.ai":
             raise RuntimeError("TTS.ai returned an unexpected audio download host")
-        audio = request(audio_url, authenticate=False)
+        audio = request(audio_url)
         converted = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
              "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
