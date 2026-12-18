@@ -16,7 +16,7 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
     def test_serializes_runs_without_cancelling_active_ingestion(self):
-        self.assertIn("group: persistent-repository-ingestion", self.workflow)
+        self.assertIn("group: private-state-writes", self.workflow)
         self.assertIn("cancel-in-progress: false", self.workflow)
 
     def test_uses_configured_private_state_repository_main_branch(self):
