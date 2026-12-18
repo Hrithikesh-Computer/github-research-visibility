@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from research_os.engine.benchmark_acceptance import (
+from engine.benchmark_acceptance import (
     BenchmarkAcceptanceError, accept_benchmark_record,
 )
 
