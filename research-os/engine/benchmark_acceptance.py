@@ -129,7 +129,8 @@ def accept_benchmark_record(
     accepted = _read_jsonl(Path(accepted_ledger_path))
     existing = [row for row in accepted if row.get("benchmark_id") == expected_id]
     if existing:
-        if existing[0] == record:
+        stored = {key: value for key, value in existing[0].items() if key not in {"acceptance_status", "accepted_at", "scientific_validation"}}
+        if stored == record:
             return {"accepted": False, "idempotent": True, "benchmark_id": expected_id}
         raise BenchmarkAcceptanceError("A conflicting accepted benchmark record already exists")
 
