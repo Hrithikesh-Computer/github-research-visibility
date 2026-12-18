@@ -106,12 +106,12 @@ def sentences(text):
  text=re.sub(r"(?m)^#+\s*","",text)
  return [" ".join(x.split()).strip(" -*>#") for x in re.split(r"(?<=[.!?])\s+|\n{2,}",text) if x.strip()]
 
-def extract_claims(source,text,research_id,limit=8):
+def extract_claims(source,text,research_id,limit=8,locator_prefix=None):
  result=[]
  for index,sentence in enumerate(sentences(text),1):
   lower=sentence.lower()
   if len(sentence)<45 or not any(cue in lower for cue in CUES): continue
-  locator=f"{source.get('snapshot_locator','source-text')}:sentence-{index}"
+  locator=f"{locator_prefix or source.get('snapshot_locator','source-text')}:sentence-{index}"
   excerpt_hash=hashlib.sha256(sentence.encode()).hexdigest()
   identity="|".join([research_id,source["source_id"],locator,excerpt_hash])
   result.append({"claim_id":"clm-"+digest(identity),"research_id":research_id,"source_id":source["source_id"],"claim_text":sentence[:1200],"claim_kind":"author_reported" if source["source_type"]=="paper" else "repository_documentation","extraction_method":"cue_sentence_heuristic_v1","review_status":"needs_review","reviewer":None,"reviewed_at":None,"review_notes":None,"evidence":{"source_id":source["source_id"],"source_url":source["url"],"source_locator":locator,"excerpt_sha256":excerpt_hash}})
@@ -222,6 +222,8 @@ def validate_report(research_id,store):
  sources={x.get("source_id"):x for x in readl(store/"sources.jsonl")}
  claims=[x for x in readl(store/"claims.jsonl") if x.get("research_id")==research_id]
  pairs=[x for x in readl(store/"contradictions.jsonl") if x.get("research_id")==research_id]
+ page_rows=readl(store/"pages.jsonl")
+ page_index={(x.get("source_id"),x.get("document_sha256"),x.get("page_number")):x for x in page_rows}
  findings=[]
  if not claims: findings.append({"code":"no_claim_candidates"})
  for c in claims:
@@ -232,6 +234,12 @@ def validate_report(research_id,store):
    snapshot=store/src["snapshot_path"]
    if not snapshot.is_file() or hashlib.sha256(snapshot.read_bytes()).hexdigest()!=src.get("snapshot_sha256"):
     findings.append({"code":"snapshot_integrity_failure","claim_id":c.get("claim_id")})
+  if (c.get("evidence") or {}).get("page_number"):
+   try:
+    from pdf_ingestion import validate_pdf_evidence
+    findings.extend(validate_pdf_evidence(c,store,sources,page_index))
+   except ImportError:
+    findings.append({"code":"pdf_validator_unavailable","claim_id":c.get("claim_id")})
   if c.get("review_status") not in CLAIM_STATUSES: findings.append({"code":"claim_unreviewed","claim_id":c.get("claim_id")})
   if not c.get("reviewer") or not c.get("reviewed_at") or not c.get("review_notes"): findings.append({"code":"claim_review_incomplete","claim_id":c.get("claim_id")})
  for p in pairs:
