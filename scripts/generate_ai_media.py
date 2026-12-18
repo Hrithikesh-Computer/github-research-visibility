@@ -50,10 +50,10 @@ def narration_text(markdown,disclosure,limit):
         if code: continue
         if re.match(r"^#{1,6}\s+Evidence references",line,re.I): refs=True
         if refs or not line or line.startswith(">"): continue
-        line=re.sub(r"\[([^]]+)\]((https?://[^)]+))",r"\\1",line)
+        line=re.sub(r"\[([^]]+)\]\((https?://[^)]+)\)",r"\1",line)
         line=re.sub(r"\[[CE]\d+\]","",line); line=re.sub(r"^#{1,6}\s+","",line)
-        line=re.sub(r"^[-*]\s+","",line); line=re.sub(r"`([^`]+)`",r"\\1",line)
-        line=re.sub(r"\*\*(.*?)\*\*",r"\\1",line); line=re.sub(r"https?://\S+","source link",line)
+        line=re.sub(r"^[-*]\s+","",line); line=re.sub(r"`([^`]+)`",r"\1",line)
+        line=re.sub(r"\*\*(.*?)\*\*",r"\1",line); line=re.sub(r"https?://\S+","source link",line)
         line=re.sub(r"\s+"," ",line).strip()
         if line: lines.append(line)
     body=" ".join(lines); full=disclosure.strip()+" "+body

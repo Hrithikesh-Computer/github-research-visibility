@@ -74,6 +74,21 @@ class AIMediaTests(unittest.TestCase):
         self.assertNotIn("https://github.com", text)
         self.assertIn("Tests passed: unknown", text)
 
+    def test_narration_preserves_markdown_link_text_bold_and_inline_code(self):
+        markdown = (
+            "# Briefing\\n\\n"
+            "A [source label](https://example.com/change) supports **important detail** "
+            "and `explicit_state` remains readable.\\n\\n"
+            "This sentence is long enough to pass the narration minimum length check. "
+            "Another sentence confirms that the parser preserves the original words.\\n"
+        )
+        text = MEDIA.narration_text(markdown, "AI voice disclosure.", 8000)
+        self.assertIn("source label", text)
+        self.assertIn("important detail", text)
+        self.assertIn("explicit_state", text)
+        self.assertNotIn("\\\\1", text)
+        self.assertNotIn("https://example.com", text)
+
     def test_storyboard_preserves_sentence_order(self):
         board = MEDIA.make_storyboard("Title", "First sentence. Second sentence. Third sentence. Fourth sentence.", 3)
         self.assertEqual(" ".join(x["narration"] for x in board["slides"]),

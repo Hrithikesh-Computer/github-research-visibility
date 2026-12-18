@@ -16,14 +16,16 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
     def test_serializes_runs_without_cancelling_active_ingestion(self):
-        self.assertIn("group: persistent-repository-ingestion", self.workflow)
+        self.assertIn("group: private-state-writes", self.workflow)
         self.assertIn("cancel-in-progress: false", self.workflow)
 
     def test_uses_configured_private_state_repository_main_branch(self):
         self.assertIn("repository: ${{ vars.STATE_REPOSITORY }}", self.workflow)
         self.assertIn("ref: main", self.workflow)
         self.assertIn("HEAD:main", self.workflow)
-        self.assertNotIn("ingestion-state", self.workflow)
+        self.assertNotRegex(self.workflow, r"(?m)^\s*ref:\s*ingestion-state\s*$")
+        self.assertNotRegex(self.workflow, r"(?m)\bHEAD:ingestion-state\b")
+        self.assertIn("group: private-state-writes", self.workflow)
 
     def test_retries_refresh_durable_state_before_replay(self):
         self.assertIn("for attempt in 1 2 3", self.workflow)

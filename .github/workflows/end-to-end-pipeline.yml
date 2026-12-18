@@ -15,7 +15,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: engineering-intelligence-e2e
+  # All workflows writing to the shared private state repository use one lock.
+  group: private-state-writes
   cancel-in-progress: false
 
 jobs:

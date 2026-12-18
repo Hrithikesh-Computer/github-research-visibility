@@ -138,8 +138,10 @@ def page(title, body, description="Evidence-led engineering notes"):
 <meta name="description" content="{html.escape(description, quote=True)}"><title>{html.escape(title)} · Engineering Notes</title>
 <style>{CSS}</style></head><body>{body}</body></html>"""
 
-def build(state_dir, output_dir, profile_title="Engineering Notes"):
+def build(state_dir, output_dir, profile_title="Engineering Notes", require_content=False):
     assets = approved_assets(state_dir)
+    if require_content and not assets:
+        raise ValueError("No eligible approved assets; refusing to publish an empty site")
     output = Path(output_dir)
     if output.exists():
         shutil.rmtree(output)
@@ -192,8 +194,9 @@ def main():
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--title", default="Engineering Notes")
+    parser.add_argument("--require-content", action="store_true", help="Fail closed when no approved assets are eligible.")
     args = parser.parse_args()
-    print(json.dumps(build(args.state_dir, args.output_dir, args.title), indent=2))
+    print(json.dumps(build(args.state_dir, args.output_dir, args.title, require_content=args.require_content), indent=2))
 
 if __name__ == "__main__":
     main()

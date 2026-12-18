@@ -21,7 +21,7 @@ The workflow is manually dispatched from `main`. Enter `GENERATE` to confirm gen
 4. Wait for the run to finish.
 5. Download the `engineering-media-drafts` artifact and inspect the media and review records.
 
-The workflow does not push to `ingestion-state`, publish media, or schedule social posts. Persist desired files and review records through the existing controlled review process.
+The workflow checks out the separate private state repository at `main` and commits generated media files, manifests and review records under `data/ingestion/media/`. It also uploads an Actions artifact for convenient inspection. These are private drafts only; the workflow does not publish media externally or schedule social posts.
 
 ## Provider and quotas
 
@@ -33,7 +33,7 @@ The optional OpenAI Realtime adapter requires the `OPENAI_API_KEY` Actions secre
 
 - Only exact-revision approved written content is eligible.
 - Media starts in draft state and requires a separate human review.
-- The workflow has read-only repository permissions.
-- No generated media or approval record is automatically pushed.
-- No publication or scheduling capability is invoked.
+- The application checkout is read-only; the private state checkout is writable only so the workflow can persist generated draft files and review records.
+- Generated files and draft review records are committed to the private state repository, never to this public code repository.
+- No external publication or scheduling capability is invoked.
 - Never run untrusted pull-request code with privileged secrets.
