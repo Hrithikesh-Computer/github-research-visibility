@@ -1,0 +1,21 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/pattern_candidate.schema.json",
+  "title":"PatternCandidate",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","candidate_id","topic_id","topic_name","change_ids","repositories","distinct_change_count","distinct_repository_count","evidence_ids","summary","status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "candidate_id":{"type":"string","minLength":1},
+    "topic_id":{"type":"string","minLength":1},
+    "topic_name":{"type":"string","minLength":1},
+    "change_ids":{"type":"array","items":{"type":"string"},"minItems":2,"uniqueItems":true},
+    "repositories":{"type":"array","items":{"type":"string"},"minItems":2,"uniqueItems":true},
+    "distinct_change_count":{"type":"integer","minimum":2},
+    "distinct_repository_count":{"type":"integer","minimum":2},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "summary":{"type":"string","minLength":1},
+    "status":{"const":"candidate_requires_review"}
+  }
+}

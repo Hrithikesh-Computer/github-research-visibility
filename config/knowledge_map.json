@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "projects": [
+    {
+      "project_id": "agentic-ai-systems",
+      "name": "Agentic AI Systems Engineering",
+      "repository": "Hrithikesh-Computer/production-agentic-ai",
+      "description": "Engineering research and implementation work on reliable agentic AI systems.",
+      "project_kind": "engineering"
+    },
+    {
+      "project_id": "llm-api-resilience",
+      "name": "LLM API Resilience",
+      "repository": "Hrithikesh-Computer/llm-api-resilience",
+      "description": "Engineering work focused on reliability and resilience around LLM APIs.",
+      "project_kind": "engineering"
+    },
+    {
+      "project_id": "problem-solving-research",
+      "name": "Problem-Solving Research",
+      "repository": "Hrithikesh-Computer/hard-problems-polya",
+      "description": "Structured problem-solving research and Polya-inspired methods.",
+      "project_kind": "research"
+    },
+    {
+      "project_id": "algorithm-correctness",
+      "name": "Algorithm Correctness",
+      "repository": "Hrithikesh-Computer/median-two-sorted-arrays-polya",
+      "description": "Algorithmic reasoning, correctness, and problem-solving work.",
+      "project_kind": "research"
+    },
+    {
+      "project_id": "engineering-portfolio",
+      "name": "Engineering Portfolio",
+      "repository": "Hrithikesh-Computer/Hrithikesh-Computer",
+      "description": "Public profile and portfolio presentation.",
+      "project_kind": "portfolio"
+    }
+  ],
+  "research_topics": [
+    {
+      "topic_id": "agentic-systems",
+      "name": "Agentic Systems",
+      "description": "Agent orchestration, tool use, state, memory, authority, and agent workflow design.",
+      "matching_terms": ["agentic", "agent", "orchestration", "tool calling", "tool handoff", "state machine", "langgraph", "agent framework"]
+    },
+    {
+      "topic_id": "llm-reliability",
+      "name": "LLM Infrastructure and Reliability",
+      "description": "Reliability boundaries around model providers, API calls, retries, timeouts, and fallbacks.",
+      "matching_terms": ["llm", "model provider", "retry", "retries", "timeout", "backoff", "rate limit", "circuit breaker", "fallback", "resilience"]
+    },
+    {
+      "topic_id": "architecture-contracts",
+      "name": "Architecture and System Contracts",
+      "description": "Interfaces, contracts, explicit state, module boundaries, and architectural decisions.",
+      "matching_terms": ["architecture", "architectural", "contract", "interface", "invariant", "state machine", "design decision", "adr"]
+    },
+    {
+      "topic_id": "correctness-algorithms",
+      "name": "Algorithmic Correctness",
+      "description": "Algorithm design, invariants, proof obligations, boundary conditions, and correctness.",
+      "matching_terms": ["algorithm", "correctness", "binary search", "median", "sorted array", "invariant", "edge case", "proof", "complexity"]
+    },
+    {
+      "topic_id": "problem-solving-methods",
+      "name": "Structured Problem Solving",
+      "description": "Problem decomposition, heuristics, reasoning methods, and systematic solution development.",
+      "matching_terms": ["polya", "problem solving", "problem decomposition", "heuristic", "reasoning", "proof strategy"]
+    },
+    {
+      "topic_id": "data-schema-evolution",
+      "name": "Data Integrity and Schema Evolution",
+      "description": "Schema design, serialization, data contracts, migrations, and evolution of stored data.",
+      "matching_terms": ["schema", "schema evolution", "json", "serialization", "deserialization", "migration", "delta", "data contract"]
+    },
+    {
+      "topic_id": "engineering-automation",
+      "name": "Engineering Automation and Developer Experience",
+      "description": "Build, test, CI, workflow automation, tooling, and repeatable engineering processes.",
+      "matching_terms": ["github actions", "continuous integration", "ci pipeline", "test infrastructure", "automation", "developer experience", "build workflow"]
+    },
+    {
+      "topic_id": "observability-evaluation",
+      "name": "Observability and Evaluation",
+      "description": "Tracing, telemetry, monitoring, evaluation, and evidence for system behaviour.",
+      "matching_terms": ["opentelemetry", "tracing", "telemetry", "observability", "evaluation", "benchmark", "metrics"]
+    }
+  ],
+  "rules": {
+    "matching_method": "normalized_phrase_match_v1",
+    "pattern_minimum_distinct_changes": 2,
+    "pattern_minimum_distinct_repositories": 2,
+    "decision_candidate_categories": ["architecture"],
+    "max_open_questions_per_change": 20
+  }
+}

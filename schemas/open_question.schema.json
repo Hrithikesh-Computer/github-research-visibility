@@ -1,0 +1,17 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/open_question.schema.json",
+  "title":"OpenQuestion",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","question_id","project_id","question","change_ids","evidence_ids","status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "question_id":{"type":"string","minLength":1},
+    "project_id":{"type":"string","minLength":1},
+    "question":{"type":"string","minLength":1},
+    "change_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "status":{"const":"open"}
+  }
+}
