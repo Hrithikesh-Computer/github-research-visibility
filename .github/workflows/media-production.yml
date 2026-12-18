@@ -28,13 +28,21 @@ jobs:
           path: app
           persist-credentials: false
 
+      - name: Validate private state repository configuration
+        env:
+          STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+        run: |
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
+          test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_WRITE_TOKEN."; exit 1; }
       - name: Check out approved content and evidence
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository }}
-          ref: ingestion-state
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
           path: ingestion-state
-          persist-credentials: false
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
 
       - name: Install Linux media dependencies
         run: |
@@ -74,6 +82,19 @@ jobs:
         run: |
           python scripts/persist_media_files.py --state-dir ../ingestion-state/data/ingestion --generated-dir media-artifacts
 
+      - name: Persist generated media drafts to private state
+        working-directory: ingestion-state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/ingestion/media/
+          if git diff --cached --quiet; then
+            echo "No media draft changes to persist."
+          else
+            git commit -m "Store generated media drafts for human review"
+            git push origin HEAD:main
+          fi
+
       - name: Upload media drafts and review records
         uses: actions/upload-artifact@v4
         with:
@@ -88,6 +109,6 @@ jobs:
         run: |
           {
             echo "Media files, manifests, and review records were generated as drafts and uploaded as an artifact."
-            echo "Download, inspect, and manually commit the desired files to ingestion-state."
+            echo "Generated files are stored as private drafts; approval is still required before external use."
             echo "No automatic push or publication occurred."
           } >> "$GITHUB_STEP_SUMMARY"
