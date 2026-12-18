@@ -35,3 +35,17 @@ group serializes writers.
 The first operational run requires the Phase 10 state branch and GitHub Actions
 Contents: write permission. It must be verified after the prerequisite PRs
 are merged. This PR does not merge or deploy anything.
+
+
+## Source refresh ordering
+
+The integrated workflow now runs the repository event collector immediately
+before the evidence-analysis pipeline. This removes reliance on a separately
+scheduled ingestion run having completed first. The collector is idempotent:
+it reuses persisted cursors and stable event IDs, so this refresh does not
+duplicate already observed source events. Analysis remains bounded by the
+`max_events` dispatch input (default 20) to respect GitHub API budgets; later
+scheduled analysis runs continue draining the unprocessed backlog. The
+workflow persists the refreshed event log and analysis outputs together in
+the private state repository. Content remains draft-only and publication
+continues to require exact-revision human approval.
