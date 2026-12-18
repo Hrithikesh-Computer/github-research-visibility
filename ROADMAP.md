@@ -49,12 +49,17 @@ The existing report scripts and workflows stay in place until replacements demon
 - [ ] Add an explicit dead-letter/replay surface and monitor missed-event reconciliation.
 
 ### Phase 2 — evidence and engineering-change engine
-- Normalize commits and pull requests into engineering-change records.
-- Preserve exact commit, file, line, test-run, and discussion provenance.
-- Separate observed facts from model interpretation and author confirmation.
-- Distinguish tests observed, tests executed, and tests verified as passing.
-- Add deterministic classification for architecture, reliability, performance, correctness, data, and developer experience.
-- Retain model, prompt, parser, and schema versions for reproducibility.
+- [x] Normalize commit and pull-request observations into engineering-change records.
+- [x] Preserve source event, commit, file and patch provenance with stable evidence IDs and content hashes.
+- [x] Separate observed facts from rule-based inferred classification.
+- [x] Distinguish test files observed from tests executed and tests verified as passing.
+- [x] Add deterministic routing for architecture, reliability, performance, correctness, data, security, developer experience and documentation.
+- [x] Validate input events and generated evidence/change records against versioned JSON Schemas.
+- [x] Make evidence/change persistence idempotent and atomic; process bounded event batches.
+- [x] Expose explicit collection limits when a source response reaches the configured/API file bound.
+- [ ] Add test-run, benchmark and security-review evidence adapters.
+- [ ] Add author-confirmation records and review transitions.
+- [ ] Add cross-run schema migration and historical-record validation tooling.
 
 ### Phase 3 — engineering intelligence and knowledge
 - Build project and research-topic records across repositories.

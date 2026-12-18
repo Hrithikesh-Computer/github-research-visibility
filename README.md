@@ -1,6 +1,6 @@
 # GitHub Research Visibility
 
-A daily, evidence-led workflow that turns activity across eligible public GitHub repositories into a master research report and platform-specific PDF drafts for manual publishing.
+A personal, evidence-led engineering intelligence workspace. It collects public GitHub repository activity, preserves normalized events, derives source-linked engineering changes, and generates research reports and platform-specific PDF drafts for manual publishing.
 
 ## Daily deliverables
 
@@ -32,13 +32,19 @@ The scan dynamically discovers public repositories for the configured owner, exc
 
 These are broad benchmark-based hypotheses, not account-specific facts. Test for 4–6 weeks and adjust using each account's own analytics. Do not post every daily draft automatically; choose the strongest research signal and stagger adaptations.
 
+## Engineering evidence pipeline
+
+The ingestion stage polls commits, pull requests, releases, and issues for the explicit repository registry. The analysis stage creates content-hashed evidence records and normalized engineering changes with stable identifiers. Classification is deterministic, rule-based triage rather than an AI correctness review. Every generated record is checked against its JSON Schema before persistence. The pipeline marks test paths as observed but leaves test execution and passing status unknown unless separate run evidence exists.
+
+Analysis outputs and ingestion checkpoints are stored on the separate `ingestion-state` branch. The analyzer processes a bounded batch each run and is idempotent across reruns.
+
 ## Toolchain
 
 - GitHub Actions for daily execution.
 - GitHub REST API for public repository evidence.
 - Python and ReportLab for PDF generation.
 - GitHub Actions artifacts for downloadable reports.
-- A pinned ReportLab dependency and pull-request CI for syntax and unit tests.
+- Pinned ReportLab and JSON Schema dependencies, plus pull-request CI for syntax and unit tests.
 - Native social analytics for account-level timing and performance.
 
 No paid scheduler or social account integration is required for this manual-publishing workflow.
@@ -47,4 +53,4 @@ No paid scheduler or social account integration is required for this manual-publ
 
 **This workflow only generates PDFs and a GitHub review issue. It does not publish, schedule, or connect social accounts.** No social credentials are used. Review source links, technical claims, and confidentiality before manually posting.
 
-See ROADMAP.md and docs/ for the platform architecture. See PUBLISHING_RUNBOOK.md for the operating process and measurement guidance.
+See ROADMAP.md and docs/ for the platform architecture and evidence-analysis runbook. See PUBLISHING_RUNBOOK.md for the operating process and measurement guidance.
