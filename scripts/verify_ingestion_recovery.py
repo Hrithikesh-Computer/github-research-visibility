@@ -43,7 +43,7 @@ def run_drill(state_dir, repository_config):
         audit_result = audit(restored, repository_config, backup_path=archive)
         return {
             "schema_version": 1,
-            "completed_at": datetime.datetime.now(timezone.utc).isoformat(),
+            "completed_at": datetime.datetime.datetime.now(timezone.utc).isoformat(),
             "status": "passed" if audit_result["status"] != "failed" else "failed",
             "source_file_count": len(before),
             "restored_file_count": len(after),
