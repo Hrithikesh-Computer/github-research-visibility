@@ -15,11 +15,11 @@ class PersistentWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("group: persistent-repository-ingestion", self.workflow)
         self.assertIn("cancel-in-progress: false", self.workflow)
 
-    def test_checks_remote_state_before_push(self):
-        self.assertIn("git fetch origin ingestion-state", self.workflow)
-        self.assertIn('RESTORED_HEAD="$(git rev-parse HEAD)"', self.workflow)
-        self.assertIn('REMOTE_HEAD="$(git rev-parse origin/ingestion-state)"', self.workflow)
-        self.assertIn('if [ "$RESTORED_HEAD" != "$REMOTE_HEAD" ]', self.workflow)
+    def test_refreshes_remote_state_before_every_retry(self):
+        self.assertIn("git -C state-checkout fetch origin ingestion-state", self.workflow)
+        self.assertIn("git -C state-checkout reset --hard origin/ingestion-state", self.workflow)
+        self.assertIn("for attempt in 1 2 3", self.workflow)
+        self.assertIn("Re-run reconciliation against the refreshed checkpoint", self.workflow)
 
     def test_never_force_pushes_durable_state(self):
         self.assertNotIn("push --force", self.workflow)
@@ -29,6 +29,11 @@ class PersistentWorkflowSafetyTests(unittest.TestCase):
     def test_state_branch_is_separate_from_application_checkout(self):
         self.assertIn("path: state-checkout", self.workflow)
         self.assertIn("state-checkout/data/ingestion", self.workflow)
+
+    def test_backup_and_recovery_gate_persistence(self):
+        self.assertIn("backup_ingestion_state.py verify", self.workflow)
+        self.assertIn("audit_ingestion_integrity.py", self.workflow)
+        self.assertIn("verify_ingestion_recovery.py", self.workflow)
 
 
 if __name__ == "__main__":
