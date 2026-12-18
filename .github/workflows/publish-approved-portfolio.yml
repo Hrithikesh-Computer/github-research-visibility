@@ -57,7 +57,7 @@ jobs:
           python scripts/build_public_site.py \
             --state-dir private-state/data/ingestion \
             --output-dir public-site \
-            --title "Engineering Notes" \\
+            --title "Engineering Notes" \
             --require-content
 
       - name: Upload Pages artifact
