@@ -139,12 +139,13 @@ def encode_mp3(wav_path, mp3_path):
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
 def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
-    """Call hosted TTS.ai Kokoro and normalize returned WAV to mono PCM16/24kHz."""
-    import subprocess
+    """Generate hosted TTS audio, poll its async job, and normalize to mono PCM16/24kHz."""
+    import time
     import urllib.error
+    import urllib.parse
     import urllib.request
 
-    def chunks(value, limit=4500):
+    def chunks(value, limit=450):
         remaining = value.strip()
         while remaining:
             if len(remaining) <= limit:
@@ -156,37 +157,60 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
             yield remaining[:cut].strip()
             remaining = remaining[cut:].strip()
 
-    pcm_parts = []
-    for part in chunks(text):
-        payload = json.dumps({
-            "text": part, "model": model, "voice": voice,
-            "language": language, "speed": float(speed), "format": "wav"
-        }).encode("utf-8")
-        headers = {"Content-Type": "application/json", "Accept": "audio/wav"}
+    def request(url, data=None):
+        headers = {"Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
         if api_key:
             headers["Authorization"] = "Bearer " + api_key
-        request = urllib.request.Request(
-            "https://api.tts.ai/v1/tts/", data=payload, headers=headers, method="POST"
-        )
+        req = urllib.request.Request(url, data=data, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=180) as response:
-                audio = response.read()
+            with urllib.request.urlopen(req, timeout=180) as response:
+                return response.read(), response.headers.get("Content-Type", "")
         except urllib.error.HTTPError as exc:
             detail = exc.read(1000).decode("utf-8", errors="replace")
             raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
-        if not audio.startswith(b"RIFF") or audio[8:12] != b"WAVE":
-            raise RuntimeError("TTS.ai did not return WAV audio")
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            raise RuntimeError("FFmpeg is required to normalize hosted TTS audio")
-        result = subprocess.run(
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is required to normalize hosted TTS audio")
+    pcm_parts = []
+    for part in chunks(text):
+        payload = json.dumps({
+            "model": model, "text": part, "voice": voice,
+            "format": "mp3", "speed": float(speed), "language": language
+        }).encode("utf-8")
+        raw, _ = request("https://api.tts.ai/v1/tts/", payload)
+        try:
+            job = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("TTS.ai returned an unexpected response; expected an async job JSON object") from exc
+        job_id = job.get("uuid")
+        if not job_id:
+            raise RuntimeError("TTS.ai response did not include a job UUID")
+        audio_url = None
+        for _ in range(80):
+            poll_url = "https://api.tts.ai/v1/speech/results/?"+urllib.parse.urlencode({"uuid": job_id})
+            raw_result, _ = request(poll_url)
+            result = json.loads(raw_result.decode("utf-8"))
+            status = result.get("status")
+            if status == "completed":
+                audio_url = result.get("result_url")
+                break
+            if status == "failed":
+                raise RuntimeError("TTS.ai generation failed: " + str(result.get("error", "unknown error")))
+            time.sleep(1.5)
+        if not audio_url:
+            raise RuntimeError("Timed out waiting for TTS.ai audio job")
+        audio, _ = request(audio_url)
+        converted = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
              "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
             input=audio, capture_output=True
         )
-        if result.returncode or not result.stdout:
-            raise RuntimeError("Could not normalize TTS.ai WAV response")
-        pcm_parts.append(result.stdout)
+        if converted.returncode or not converted.stdout:
+            raise RuntimeError("Could not normalize TTS.ai audio result")
+        pcm_parts.append(converted.stdout)
     if not pcm_parts:
         raise RuntimeError("TTS.ai returned no audio")
     return b"".join(pcm_parts)
