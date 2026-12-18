@@ -1,20 +1,37 @@
 {
-  "schema_version":1,
-  "provider":"openai_realtime",
-  "model":"gpt-realtime-2.1-mini",
-  "voice":"marin",
-  "sample_rate":24000,
-  "max_assets_per_run":1,
-  "max_narration_characters":8000,
-  "max_slides":6,
-  "voice_instructions":"Read the supplied script verbatim, exactly as written. Do not add, remove, summarize, or paraphrase. Use a clear, measured, natural technical-briefing delivery.",
-  "voice_disclosure":"This narration uses an AI-generated voice.",
-  "video":{
-    "width":1920,"height":1080,"fps":30,
-    "font_file":"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "font_bold_file":"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "background":"0x101827","panel":"0x1D2A3C","accent":"0x5EEAD4"
+  "schema_version": 1,
+  "provider": "tts_ai",
+  "model": "piper",
+  "voice": "auto",
+  "language": "en",
+  "speed": 1,
+  "sample_rate": 24000,
+  "max_assets_per_run": 1,
+  "max_narration_characters": 450,
+  "voice_instructions": "Read the supplied script verbatim, exactly as written. Use a clear, measured, natural technical-briefing delivery.",
+  "voice_disclosure": "AI-generated voice.",
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "font_file": "C:/Windows/Fonts/arial.ttf",
+    "font_bold_file": "C:/Windows/Fonts/arialbd.ttf",
+    "background": "0x101827",
+    "panel": "0x1D2A3C",
+    "accent": "0x5EEAD4"
   },
-  "selection":{"content_types":["technical_note","dev_article"],"require_approved_content_revision":true,"require_matching_evidence_set":true},
-  "publishing":{"direct_publish":false,"social_scheduling":false,"media_review_required":true}
+  "selection": {
+    "content_types": [
+      "technical_note",
+      "dev_article"
+    ],
+    "require_approved_content_revision": true,
+    "require_matching_evidence_set": true
+  },
+  "publishing": {
+    "direct_publish": false,
+    "social_scheduling": false,
+    "media_review_required": true
+  },
+  "max_slides": 6
 }

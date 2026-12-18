@@ -19,7 +19,7 @@ REQUIRED_FILES = [
     "tests/test_pipeline_contracts.py",
     "tests/test_media_review_integration.py",
 ]
-CONFIGS = ["repositories.json", "knowledge_map.json", "portfolio.json", "content.json"]
+CONFIGS = ["repositories.json", "knowledge_map.json", "portfolio.json", "content.json", "media.json"]
 
 def check(name, status, detail, severity="warning"):
     return {"name": name, "status": status, "detail": detail, "severity": severity}
@@ -42,7 +42,7 @@ def build_report(root=ROOT, state_dir=None, environ=None):
         except (OSError, json.JSONDecodeError) as exc:
             config_errors.append(f"{name}: {exc}")
     checks.append(check("configuration_json", "fail" if config_errors else "pass",
-                        "; ".join(config_errors) if config_errors else "All four configuration files parse.",
+                        "; ".join(config_errors) if config_errors else "All configured JSON files parse.",
                         "critical"))
 
     registry = configs.get("repositories.json", {})
@@ -95,9 +95,21 @@ def build_report(root=ROOT, state_dir=None, environ=None):
     checks.append(check("github_token", "pass" if token_present else "not_configured",
                         "GitHub token is present (value not inspected)." if token_present else "GITHUB_TOKEN is not present in this process environment."))
 
-    media_key = bool(env.get("OPENAI_API_KEY"))
-    checks.append(check("media_generation_credential", "pass" if media_key else "not_configured",
-                        "Media credential is present (value not inspected)." if media_key else "OPENAI_API_KEY is not present; media generation will be skipped."))
+    media_config = configs.get("media.json", {})
+    media_provider = media_config.get("provider", "tts_ai")
+    media_policy = media_config.get("publishing", {})
+    media_safe = media_policy.get("direct_publish") is False and media_policy.get("social_scheduling") is False and media_policy.get("media_review_required") is True
+    checks.append(check("media_safety_policy", "pass" if media_safe else "fail",
+                        "Media remains draft-only and requires separate human review." if media_safe else "Media publishing or review policy is unsafe or missing.", "critical"))
+    if media_provider == "tts_ai":
+        checks.append(check("media_generation_credential", "not_required",
+                            "TTS.ai anonymous free-tier mode does not require an API key; provider quotas still apply."))
+    elif media_provider == "openai_realtime":
+        media_key = bool(env.get("OPENAI_API_KEY"))
+        checks.append(check("media_generation_credential", "pass" if media_key else "not_configured",
+                            "OpenAI credential is present (value not inspected)." if media_key else "OPENAI_API_KEY is not present."))
+    else:
+        checks.append(check("media_generation_credential", "fail", f"Unsupported media provider: {media_provider}", "critical"))
 
     critical_failures = sum(x["status"] == "fail" and x["severity"] == "critical" for x in checks)
     warnings = sum(x["status"] != "pass" and x["severity"] != "critical" for x in checks)

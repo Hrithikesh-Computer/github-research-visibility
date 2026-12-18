@@ -1,12 +1,15 @@
-name: AI audio and video production
+name: AI audio and video production (Windows self-hosted)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 8 * * 3"
+    inputs:
+      confirm_generation:
+        description: "Type GENERATE to confirm one approved media draft"
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ai-media-production
@@ -14,89 +17,76 @@ concurrency:
 
 jobs:
   generate-media:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm_generation == 'GENERATE'
+    runs-on: [self-hosted, windows, x64, media-runner]
     timeout-minutes: 45
     steps:
       - name: Check out trusted application code
         uses: actions/checkout@v4
         with:
           ref: main
+          path: app
+          persist-credentials: false
 
       - name: Check out approved content and evidence
         uses: actions/checkout@v4
         with:
+          repository: ${{ github.repository }}
           ref: ingestion-state
           path: ingestion-state
-          token: ${{ secrets.GITHUB_TOKEN }}
-          persist-credentials: true
+          persist-credentials: false
 
-      - name: Check AI media credential
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      - name: Verify runner prerequisites
+        shell: pwsh
         run: |
-          if [ -z "$OPENAI_API_KEY" ]; then
-            echo "OPENAI_API_KEY is missing; media generation skipped." >> "$GITHUB_STEP_SUMMARY"
-            echo "MEDIA_SKIPPED=true" >> "$GITHUB_ENV"
-          else
-            echo "MEDIA_SKIPPED=false" >> "$GITHUB_ENV"
-          fi
-
-      - name: Set up Python
-        if: env.MEDIA_SKIPPED == 'false'
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install FFmpeg and fonts
-        if: env.MEDIA_SKIPPED == 'false'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python --version
+          if ($LASTEXITCODE -ne 0) { throw "Python 3 is required on the runner." }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg must be installed and available on PATH." }
+          if (!(Test-Path "C:/Windows/Fonts/arial.ttf")) { throw "Arial font file missing." }
+          if (!(Test-Path "C:/Windows/Fonts/arialbd.ttf")) { throw "Arial bold font file missing." }
 
       - name: Install Python dependencies
-        if: env.MEDIA_SKIPPED == 'false'
+        shell: pwsh
+        working-directory: app
         run: python -m pip install --disable-pip-version-check -r requirements.txt
 
       - name: Validate and test
-        if: env.MEDIA_SKIPPED == 'false'
+        shell: pwsh
+        working-directory: app
         run: |
           python -m py_compile scripts/generate_ai_media.py
+          if ($LASTEXITCODE -ne 0) { throw "Python syntax check failed." }
           python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { throw "Test suite failed." }
 
       - name: Generate media from approved content only
-        if: env.MEDIA_SKIPPED == 'false'
+        shell: pwsh
+        working-directory: app
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TTS_AI_API_KEY: ${{ secrets.TTS_AI_API_KEY }}
         run: |
-          python scripts/generate_ai_media.py \
-            --state-dir ingestion-state/data/ingestion \
-            --output-dir media-artifacts
+          python scripts/generate_ai_media.py --media-config config/media.json --state-dir ../ingestion-state/data/ingestion --output-dir media-artifacts
+          if ($LASTEXITCODE -ne 0) { throw "Media generation failed." }
 
-      - name: Persist generated media files into state
-        if: env.MEDIA_SKIPPED == 'false'
+      - name: Persist generated media files into state checkout
+        shell: pwsh
+        working-directory: app
         run: |
-          python scripts/persist_media_files.py --state-dir ingestion-state/data/ingestion --generated-dir media-artifacts
+          python scripts/persist_media_files.py --state-dir ../ingestion-state/data/ingestion --generated-dir media-artifacts
+          if ($LASTEXITCODE -ne 0) { throw "Media persistence failed." }
 
-      - name: Upload media drafts
-        if: env.MEDIA_SKIPPED == 'false'
+      - name: Upload media drafts and review records
         uses: actions/upload-artifact@v4
         with:
           name: engineering-media-drafts
-          path: media-artifacts/
-          if-no-files-found: ignore
+          path: |
+            app/media-artifacts/
+            ingestion-state/data/ingestion/media/
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Persist media manifests and review records
-        if: env.MEDIA_SKIPPED == 'false'
-        working-directory: ingestion-state
+      - name: Write review instructions
+        shell: pwsh
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A data/ingestion/media/
-          if git diff --cached --quiet; then
-            echo "No media manifest changes."
-          else
-            git commit -m "Record AI media draft manifest and review state"
-            git push origin HEAD:ingestion-state
-          fi
+          "Media files, manifests, and review records were generated as drafts and uploaded as an artifact. Download, inspect, and manually commit the desired files to ingestion-state. No automatic push or publication occurred." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

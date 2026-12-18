@@ -1,0 +1,2 @@
+# Optional media tooling. FFmpeg must be installed separately and available on PATH.
+# Hosted TTS uses Python standard-library HTTP clients; no local model weights are required.

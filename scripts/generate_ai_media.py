@@ -121,6 +121,8 @@ def render_video(board,wav,dest,config,tmp):
     video=config["video"]
     for key in ("font_file","font_bold_file"):
         if not Path(video[key]).exists(): raise RuntimeError("Missing font: "+video[key])
+    def filter_path(value):
+        return str(value).replace("\\", "/").replace(":", "\\:")
     total_duration=duration(wav); slides=board["slides"]; weights=[max(1,x["word_count"]) for x in slides]; total=sum(weights); clips=[]
     for i,slide in enumerate(slides):
         span=total_duration*weights[i]/total
@@ -128,35 +130,95 @@ def render_video(board,wav,dest,config,tmp):
         title.write_text(textwrap.fill(slide["heading"],38),encoding="utf-8"); body.write_text(textwrap.fill(slide["narration"],54),encoding="utf-8")
         footer.write_text("AI-GENERATED VOICE | SOURCE-LINKED ENGINEERING BRIEFING",encoding="utf-8")
         clip=Path(tmp)/f"slide-{i}.mp4"
-        filters=[f"drawbox=x=100:y=100:w=1720:h=880:color={video['panel']}@1:t=fill",f"drawbox=x=100:y=100:w=16:h=880:color={video['accent']}@1:t=fill",f"drawtext=fontfile={video['font_bold_file']}:textfile={title}:expansion=none:fontcolor=white:fontsize=58:x=170:y=190",f"drawtext=fontfile={video['font_file']}:textfile={body}:expansion=none:fontcolor=0xD7E1EE:fontsize=34:x=170:y=390",f"drawtext=fontfile={video['font_file']}:textfile={footer}:expansion=none:fontcolor={video['accent']}:fontsize=20:x=170:y=900"]
+        filters=[f"drawbox=x=100:y=100:w=1720:h=880:color={video['panel']}@1:t=fill",f"drawbox=x=100:y=100:w=16:h=880:color={video['accent']}@1:t=fill",f"drawtext=fontfile={filter_path(video['font_bold_file'])}:textfile={filter_path(title)}:expansion=none:fontcolor=white:fontsize=58:x=170:y=190",f"drawtext=fontfile={filter_path(video['font_file'])}:textfile={filter_path(body)}:expansion=none:fontcolor=0xD7E1EE:fontsize=34:x=170:y=390",f"drawtext=fontfile={filter_path(video['font_file'])}:textfile={filter_path(footer)}:expansion=none:fontcolor={video['accent']}:fontsize=20:x=170:y=900"]
         run([ffmpeg,"-y","-f","lavfi","-i",f"color=c={video['background']}:s={video['width']}x{video['height']}:r={video['fps']}:d={span:.3f}","-vf",",".join(filters),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p",str(clip)])
         clips.append(clip)
-    concat=Path(tmp)/"concat.txt"; concat.write_text("".join("file '"+str(p)+"'\\n" for p in clips),encoding="utf-8")
+    concat=Path(tmp)/"concat.txt"; concat.write_text("".join("file '"+p.as_posix()+"'\\n" for p in clips),encoding="utf-8")
     run([ffmpeg,"-y","-f","concat","-safe","0","-i",str(concat),"-i",str(wav),"-c:v","copy","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",str(dest)])
 def encode_mp3(wav_path, mp3_path):
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg: raise RuntimeError("FFmpeg is required to encode MP3")
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
-def kokoro_audio(text, model, voice, language, speed=1.0):
-    """Generate PCM16 mono audio locally with the open-weight Kokoro TTS model."""
-    try:
-        import numpy as np
-        from kokoro import KPipeline
-    except ImportError as exc:
-        raise RuntimeError("Kokoro is not installed. Install requirements-media.txt.") from exc
-    pipeline = KPipeline(lang_code=language)
-    chunks = []
-    for _graphemes, _phonemes, audio in pipeline(text, voice=voice, speed=float(speed)):
-        if hasattr(audio, "detach"):
-            audio = audio.detach().cpu().numpy()
-        samples = np.asarray(audio, dtype=np.float32).reshape(-1)
-        if samples.size:
-            chunks.append(np.clip(samples, -1.0, 1.0))
-    if not chunks:
-        raise RuntimeError("Kokoro returned no audio")
-    pcm = np.concatenate(chunks)
-    return (np.clip(pcm, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+def tts_ai_audio(text, model, voice, language, speed=1.0, api_key="", instructions=""):
+    """Generate speech using the hosted TTS.ai free Piper API."""
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    def request(url, payload=None):
+        headers = {"Accept": "application/json"}
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+        if api_key:
+            headers["Authorization"] = "Bearer " + api_key
+        req = urllib.request.Request(url, data=payload, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=180) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(1000).decode("utf-8", errors="replace")
+            if exc.code == 429:
+                raise RuntimeError("TTS.ai free-tier rate limit reached. Wait before retrying.") from exc
+            raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is required to normalize hosted TTS audio")
+
+    # Resolve a real provider voice ID instead of assuming a voice name.
+    if voice in ("", "auto"):
+        query = urllib.parse.urlencode({"model": model, "language": language})
+        catalog = json.loads(request("https://api.tts.ai/v1/voices/?" + query).decode("utf-8"))
+        voices = catalog if isinstance(catalog, list) else (
+            catalog.get("voices") or catalog.get("results") or catalog.get("data") or []
+        )
+        if not voices:
+            raise RuntimeError(f"TTS.ai has no listed voices for {model}/{language}")
+        voice = voices[0].get("id") or voices[0].get("voice_id") or voices[0].get("name")
+        if not voice:
+            raise RuntimeError("TTS.ai voice catalog returned a voice without an ID")
+
+    # Anonymous requests are capped at 500 characters; keep each request below that.
+    pcm_parts = []
+    for part in (text[i:i + 450] for i in range(0, len(text), 450)):
+        payload = json.dumps({
+            "text": part, "model": model, "voice": voice,
+            "format": "mp3", "speed": float(speed), "language": language,
+            "instructions": instructions[:500] if instructions else ""
+        }).encode("utf-8")
+        job = json.loads(request("https://api.tts.ai/v1/tts/", payload).decode("utf-8"))
+        job_id = job.get("uuid")
+        if not job_id:
+            raise RuntimeError("TTS.ai response did not include a job UUID")
+        audio_url = None
+        for _ in range(90):
+            poll_url = "https://api.tts.ai/v1/speech/results/?" + urllib.parse.urlencode({"uuid": job_id})
+            result = json.loads(request(poll_url).decode("utf-8"))
+            if result.get("status") == "completed":
+                audio_url = result.get("result_url")
+                break
+            if result.get("status") == "failed":
+                raise RuntimeError("TTS.ai generation failed: " + str(result.get("error", "unknown error")))
+            time.sleep(1.5)
+        if not audio_url:
+            raise RuntimeError("Timed out waiting for TTS.ai audio job")
+        parsed = urllib.parse.urlparse(audio_url)
+        if parsed.scheme != "https" or parsed.hostname != "api.tts.ai":
+            raise RuntimeError("TTS.ai returned an unexpected audio download host")
+        audio = request(audio_url)
+        converted = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+             "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
+            input=audio, capture_output=True
+        )
+        if converted.returncode or not converted.stdout:
+            raise RuntimeError("Could not decode TTS.ai audio result")
+        pcm_parts.append(converted.stdout)
+    if not pcm_parts:
+        raise RuntimeError("TTS.ai returned no audio")
+    return b"".join(pcm_parts)
 
 def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn=None,video_fn=None,mp3_fn=None):
     config=read_json(config_path)
@@ -164,12 +226,25 @@ def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn
     policy=config.get("publishing",{})
     if policy.get("direct_publish") is not False or policy.get("social_scheduling") is not False: raise RuntimeError("Publishing forbidden")
     if policy.get("media_review_required") is not True: raise RuntimeError("Media review mandatory")
-    provider=config.get("provider", "openai_realtime")\n    if provider not in ("kokoro", "openai_realtime"): raise RuntimeError(f"Unsupported speech provider: {provider}")\n    if provider == "openai_realtime" and not api_key: raise RuntimeError("OPENAI_API_KEY is required for openai_realtime")
+    provider=config.get("provider", "tts_ai")
+    if provider not in ("tts_ai", "openai_realtime"):
+        raise RuntimeError(f"Unsupported speech provider: {provider}")
+    if provider == "openai_realtime" and not api_key:
+        raise RuntimeError("OPENAI_API_KEY is required for openai_realtime")
     generated_at=generated_at or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00","Z")
     state=Path(state_dir); out=Path(output_dir); content=state/"content"; assets=select_approved(state,config)
     media=state/"media"; media.mkdir(parents=True,exist_ok=True); manifest_path=media/"media_manifest.jsonl"; approvals_path=media/"media_approvals.jsonl"
     old_manifest=read_jsonl(manifest_path); old_approvals=read_jsonl(approvals_path); old_by_source={x["source_content_asset_id"]:x for x in old_manifest}; approvals_by_id={x["media_id"]:x for x in old_approvals}
-    out.mkdir(parents=True,exist_ok=True)\n    if audio_fn is None:\n        if provider == "kokoro":\n            audio_fn=lambda script,_key,_model,_voice,_instructions: kokoro_audio(script, config["model"], config["voice"], config.get("language", "a"), config.get("speed", 1.0))\n        else:\n            audio_fn=realtime_audio\n    video_fn=video_fn or render_video; mp3_fn=mp3_fn or encode_mp3; generated=[]
+    out.mkdir(parents=True,exist_ok=True)
+    if audio_fn is None:
+        if provider == "tts_ai":
+            audio_fn=lambda script,_key,_model,_voice,_instructions: tts_ai_audio(
+                script, config["model"], config["voice"], config.get("language", "en"),
+                config.get("speed", 1.0), os.environ.get("TTS_AI_API_KEY", ""), config.get("voice_instructions", "")
+            )
+        else:
+            audio_fn=realtime_audio
+    video_fn=video_fn or render_video; mp3_fn=mp3_fn or encode_mp3; generated=[]
     for asset in assets:
         body_path=content/asset["body_file"]
         if not body_path.exists(): raise FileNotFoundError("Approved content body missing")
@@ -182,7 +257,8 @@ def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn
         board=make_storyboard(asset["title"],script,config["max_slides"]); directory=out/media_id; directory.mkdir(parents=True,exist_ok=True)
         transcript=script+"\\n\\nDisclosure: AI-generated voice.\\n"; atomic_write(directory/"transcript.txt",transcript.encode())
         atomic_write(directory/"storyboard.json",(json.dumps(board,indent=2)+"\\n").encode())
-        pcm=asyncio.run(audio_fn(script,api_key,config["model"],config["voice"],config["voice_instructions"]))
+        audio_result=audio_fn(script,api_key,config["model"],config["voice"],config["voice_instructions"])
+        pcm=asyncio.run(audio_result) if asyncio.iscoroutine(audio_result) else audio_result
         wav=directory/"narration.wav"; mp3=directory/"narration.mp3"; mp4=directory/"briefing.mp4"; vtt=directory/"subtitles.vtt"
         write_wav(wav,pcm); mp3_fn(wav,mp3)
         atomic_write(vtt,vtt_text(script,duration(wav)).encode())
