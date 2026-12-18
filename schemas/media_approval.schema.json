@@ -1,0 +1,13 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"MediaApproval","type":"object","additionalProperties":false,
+  "required":["schema_version","id","media_id","source_content_asset_id","source_content_revision","evidence_ids","state","created_at","updated_at","decision_notes"],
+  "properties":{
+    "schema_version":{"const":1},"id":{"type":"string"},"media_id":{"type":"string"},
+    "source_content_asset_id":{"type":"string"},"source_content_revision":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "state":{"enum":["draft","in_review","approved","rejected","revoked","stale"]},
+    "reviewer":{"type":"string"},"created_at":{"type":"string","format":"date-time"},
+    "updated_at":{"type":"string","format":"date-time"},"decision_notes":{"type":"string"}
+  }
+}

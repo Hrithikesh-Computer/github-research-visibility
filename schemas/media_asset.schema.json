@@ -1,0 +1,19 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"MediaAsset","type":"object","additionalProperties":false,
+  "required":["schema_version","media_id","source_content_asset_id","source_content_revision","evidence_ids","files","narration_sha256","audio_sha256","video_sha256","generated_at","provider","model","voice","voice_disclosure","review_state"],
+  "properties":{
+    "schema_version":{"const":1},"media_id":{"type":"string"},
+    "source_content_asset_id":{"type":"string"},
+    "source_content_revision":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "files":{"type":"object","required":["audio_mp3","video_mp4","transcript_txt","subtitles_vtt","storyboard_json"],"properties":{"audio_mp3":{"type":"string"},"video_mp4":{"type":"string"},"transcript_txt":{"type":"string"},"subtitles_vtt":{"type":"string"},"storyboard_json":{"type":"string"}}},
+    "narration_sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "audio_sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "video_sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "generated_at":{"type":"string","format":"date-time"},
+    "provider":{"const":"openai_realtime"},"model":{"type":"string"},"voice":{"type":"string"},
+    "voice_disclosure":{"const":"AI-generated voice"},
+    "review_state":{"const":"draft_requires_review"}
+  }
+}
