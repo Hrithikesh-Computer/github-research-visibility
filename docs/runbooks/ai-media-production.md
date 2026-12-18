@@ -2,15 +2,21 @@
 
 ## Hosted free speech model
 
-The default provider is TTS.ai hosted Kokoro, model `kokoro`, voice `af_heart`. TTS.ai currently documents anonymous free-model API use without an API key, with a 5,000-character daily allowance per IP and a 500-character maximum per anonymous request. This project splits narration into 450-character chunks and caps one approved narration at 4,500 characters.
+The configured provider is TTS.ai using the Piper model (`piper`) with an English voice. TTS.ai's API documentation lists Piper, VITS and MeloTTS as free-model TTS choices; it lists Kokoro as a standard-tier model in its character-usage table, so this project does not select Kokoro by default.
 
-TTS.ai documents the API as an asynchronous job: POST to `https://api.tts.ai/v1/tts/`, poll `https://api.tts.ai/v1/speech/results/?uuid=...`, and download the returned `result_url`. FFmpeg normalizes the downloaded audio to mono PCM16/24kHz before MP3 and MP4 assembly.
+TTS.ai documents anonymous free use without an API key, up to 5,000 characters per day per IP, 500 characters per request and 10 requests per minute. The generator splits text into 450-character requests and caps one narration at 4,500 characters. Actual quota can be shared with other requests from the same public IP. If the free allowance is exhausted, generation stops; it does not silently switch to a paid provider.
 
-Free-tier output is for personal, non-commercial use. Do not use it in monetized videos or client work unless you have a suitable commercial license. Provider terms, model availability, voices, quotas and rate limits can change; verify before use.
+The documented API flow is:
+1. POST JSON to `https://api.tts.ai/v1/tts/` with model, text, voice and output format.
+2. Poll `https://api.tts.ai/v1/speech/results/?uuid=...` every 1–2 seconds.
+3. Download the returned `result_url`.
 
-- API documentation: https://tts.ai/api/
-- Free-tier overview: https://tts.ai/tools/free-tts/
-- Voice catalog: `GET https://api.tts.ai/v1/voices/?model=kokoro&language=en`
+FFmpeg normalizes the returned MP3 to mono PCM16/24kHz before the media renderer creates MP3 and MP4 outputs.
+
+Free-tier use is limited by the provider's terms and quota. Confirm current usage rights before commercial or monetized use. API documentation and pricing can change:
+- API docs: https://tts.ai/api/
+- Free-tier terms: https://tts.ai/pricing/
+- Voice catalog: `GET https://api.tts.ai/v1/voices/?model=piper&language=en`
 
 ## Windows runner setup
 
@@ -26,7 +32,7 @@ A self-hosted runner executes repository code with the runner account's permissi
 
 ## Secrets
 
-Anonymous free use requires no API key according to the provider documentation. If you create a provider account key, add it as the repository Actions secret `TTS_AI_API_KEY`; never commit it. The optional `OPENAI_API_KEY` is only used if you deliberately switch the provider to `openai_realtime`.
+Anonymous free use does not require an API key. If you create a provider account key, add it as the repository Actions secret `TTS_AI_API_KEY`; never commit it. The optional `OPENAI_API_KEY` is only used if you deliberately switch the provider to `openai_realtime`.
 
 ## Approval and publishing safeguards
 
