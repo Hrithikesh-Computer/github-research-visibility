@@ -8,7 +8,7 @@ import hashlib
 import re
 from typing import Any
 
-NUMBER = re.compile(r"(?<![A-Za-z])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?![A-Za-z])")
+NUMBER = re.compile(r"(?<![A-Za-z0-9_.-])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?![A-Za-z0-9_.-])")
 METRIC_CUES = re.compile(r"\b(accuracy|exact match|f1|f1-score|precision|recall|bleu|rouge|latency|throughput|perplexity|pass@\d+)\b", re.I)
 MODEL_CUES = re.compile(r"\b(gpt[-\w.]*|llama[-\w.]*|mistral[-\w.]*|claude[-\w.]*|gemini[-\w.]*|t5[-\w.]*|bert[-\w.]*|[a-z][\w.-]*(?:\s+(?:\d+(?:\.\d+)*[bB]?|base|large|small|xl)){0,2})\b", re.I)
 
