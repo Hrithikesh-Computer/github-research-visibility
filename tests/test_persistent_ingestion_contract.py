@@ -50,6 +50,70 @@ class PersistentIngestionContractTests(unittest.TestCase):
             lines = (state_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(lines), 1)
 
+
+    def test_public_repository_reads_never_receive_private_read_token(self):
+        headers = ingestion.api_headers_for_repo(
+            {"full_name": "example/public", "visibility": "public"},
+            read_token="private-token-must-not-leak",
+        )
+        self.assertNotIn("Authorization", headers)
+
+    def test_private_repository_reads_require_and_use_dedicated_token(self):
+        repo = {"full_name": "example/private", "visibility": "private"}
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_REPOSITORY_READ_TOKEN"):
+            ingestion.api_headers_for_repo(repo)
+        headers = ingestion.api_headers_for_repo(repo, read_token="private-token")
+        self.assertEqual(headers["Authorization"], "Bearer private-token")
+
+    def test_malformed_existing_event_log_fails_before_collection(self):
+        config = {
+            "schema_version": 1,
+            "repositories": [{"full_name": "example/public", "visibility": "public", "enabled": True}],
+            "private_repository_ingestion": {"enabled": False},
+        }
+        class UnexpectedCollector:
+            def __init__(self, *args, **kwargs): pass
+            def collect_repository(self, *args, **kwargs):
+                raise AssertionError("collector must not run with malformed prior state")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "repositories.json"
+            cfg.write_text(json.dumps(config), encoding="utf-8")
+            state_dir = root / "state"
+            state_dir.mkdir()
+            (state_dir / "events.jsonl").write_text('{"event_id": "ok"}\\n{broken\\n', encoding="utf-8")
+            with patch.object(ingestion, "GitHubEventCollector", UnexpectedCollector):
+                with self.assertRaisesRegex(RuntimeError, "Malformed event JSON"):
+                    ingestion.run_ingestion(cfg, state_dir, api_get=lambda *_: [])
+            self.assertFalse((state_dir / "state.json").exists())
+
+    def test_failed_repository_scan_does_not_persist_partial_state(self):
+        config = {
+            "schema_version": 1,
+            "repositories": [
+                {"full_name": "example/first", "visibility": "public", "enabled": True},
+                {"full_name": "example/second", "visibility": "public", "enabled": True},
+            ],
+            "private_repository_ingestion": {"enabled": False},
+        }
+        event = {"event_id": "commit:partial", "event_type": "commit"}
+        class FailingCollector:
+            def __init__(self, *args, **kwargs): pass
+            def collect_repository(self, repo, previous):
+                if repo["full_name"] == "example/second":
+                    raise RuntimeError("simulated API failure")
+                return [event], {"last_seen_commit_sha": "partial"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "repositories.json"
+            cfg.write_text(json.dumps(config), encoding="utf-8")
+            state_dir = root / "state"
+            with patch.object(ingestion, "GitHubEventCollector", FailingCollector):
+                with self.assertRaisesRegex(RuntimeError, "simulated API failure"):
+                    ingestion.run_ingestion(cfg, state_dir, api_get=lambda *_: [])
+            self.assertFalse((state_dir / "state.json").exists())
+            self.assertFalse((state_dir / "events.jsonl").exists())
+
     def test_private_repository_stays_disabled_by_default(self):
         config = {
             "schema_version": 1,
