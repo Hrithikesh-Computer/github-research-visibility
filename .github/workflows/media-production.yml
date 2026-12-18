@@ -17,14 +17,14 @@ concurrency:
 
 jobs:
   generate-media:
-    if: github.event.inputs.confirm_generation == 'GENERATE'
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm_generation == 'GENERATE'
     runs-on: [self-hosted, windows, x64, media-runner]
     timeout-minutes: 45
     steps:
       - name: Check out trusted application code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: main
           path: app
           persist-credentials: false
 
@@ -65,7 +65,6 @@ jobs:
         working-directory: app
         env:
           TTS_AI_API_KEY: ${{ secrets.TTS_AI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           python scripts/generate_ai_media.py --media-config config/media.json --state-dir ../ingestion-state/data/ingestion --output-dir media-artifacts
           if ($LASTEXITCODE -ne 0) { throw "Media generation failed." }
