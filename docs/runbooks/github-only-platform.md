@@ -23,10 +23,12 @@ Create a separate **private** repository under the same GitHub account, for exam
 
 Then configure the public code repository's Actions settings:
 
-1. Add repository variable \`STATE_REPOSITORY\` with the exact private repository name, e.g. \`Hrithikesh-Computer/github-research-visibility-state\`.
-2. Add repository secret \`STATE_REPOSITORY_READ_TOKEN\` with a fine-grained token that has read-only Contents access to the private state repository. Do not expose this token to pull-request code from forks.
-3. Enable GitHub Pages for this public code repository, using **GitHub Actions** as the build/deployment source.
-4. Keep the private state repository's default branch private and grant access only to the account and required automation identity.
+1. Add repository variable `STATE_REPOSITORY` with the exact private repository name: `Hrithikesh-Computer/github-research-visibility-state`.
+2. Add repository secret `STATE_REPOSITORY_READ_TOKEN` using a fine-grained token with **Contents: read** access to only the private state repository. This is used by dashboard and public-site build jobs.
+3. Add repository secret `STATE_REPOSITORY_WRITE_TOKEN` using a separate fine-grained token with **Contents: read and write** access to only the private state repository. This is used by ingestion, analysis, content, approval, portfolio and media-draft workflows.
+4. Keep both tokens scoped only to this one private repository, with Metadata: read. Never paste either token into chat, workflow files, or browser JavaScript. These credentials are used only by scheduled/manual workflows, not pull-request jobs.
+5. Enable GitHub Pages for this public code repository, using **GitHub Actions** as the build/deployment source; do not dispatch publishing until the private-state configuration and public content review are complete.
+6. Keep the private state repository's default branch private and grant access only to the account and required automation identity.
 
 The state token is read-only for the public publishing workflow. State-writing workflows need a separate credential scoped to the private state repository; do not reuse a read-only token for writes.
 
@@ -56,9 +58,10 @@ Migration must be done deliberately:
 1. Create the private state repository.
 2. Copy the current state snapshot into it using a trusted local Git operation.
 3. Verify commit history, manifests, evidence references, approval records and media file hashes.
-4. Update each ingestion, analysis, knowledge, content, media, dashboard and approval workflow to read/write the private repository using least-privilege credentials.
-5. Run reconciliation and tests against the private state repository.
-6. Only then remove the old public state branch and assess whether its historical content requires further remediation.
+4. Configure `STATE_REPOSITORY`, `STATE_REPOSITORY_READ_TOKEN` and `STATE_REPOSITORY_WRITE_TOKEN` in the public code repository.
+5. Merge the workflow migration only after review, then manually run a low-risk read/write smoke test and reconcile all records against the private snapshot.
+6. Verify the publishing workflow builds from private state, but do not deploy the public site until a separate explicit publication decision.
+7. Only after successful workflow verification, remove the old public state branch in a separate reviewed change and assess whether its historical content requires further remediation.
 
 Deleting the public branch does not erase copies from forks, clones, caches, or Git history. If the branch contains material that should never have been public, treat it as a disclosure and assess whether history rewriting and credential rotation are required. Do not rewrite history without a separately reviewed migration plan.
 
