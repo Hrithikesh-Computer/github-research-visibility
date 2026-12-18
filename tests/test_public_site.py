@@ -64,6 +64,16 @@ class PublicSiteTests(unittest.TestCase):
         self.assertTrue(article.is_file())
         self.assertIn("A verified engineering note", article.read_text(encoding="utf-8"))
 
+    def test_require_content_rejects_empty_publication(self):
+        self.approval["state"] = "in_review"
+        self.write_jsonl(self.content / "content_approvals.jsonl", [self.approval])
+        with self.assertRaisesRegex(ValueError, "No eligible approved assets"):
+            build(self.state, self.root / "empty-site", require_content=True)
+
+    def test_require_content_allows_approved_assets(self):
+        result = build(self.state, self.root / "approved-site", require_content=True)
+        self.assertEqual(result["published_asset_count"], 1)
+
     def test_pending_or_rejected_content_is_excluded(self):
         self.approval["state"] = "in_review"
         self.write_jsonl(self.content / "content_approvals.jsonl", [self.approval])
