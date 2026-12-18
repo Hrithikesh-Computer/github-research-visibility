@@ -139,37 +139,57 @@ def encode_mp3(wav_path, mp3_path):
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
 def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
-    """Generate speech through TTS.ai's hosted free-model REST endpoint."""
-    import io
+    """Call hosted TTS.ai Kokoro and normalize returned WAV to mono PCM16/24kHz."""
+    import subprocess
     import urllib.error
     import urllib.request
-    payload = json.dumps({
-        "text": text, "model": model, "voice": voice,
-        "language": language, "speed": float(speed), "format": "wav"
-    }).encode("utf-8")
-    headers = {"Content-Type": "application/json", "Accept": "audio/wav"}
-    if api_key:
-        headers["Authorization"] = "Bearer " + api_key
-    request = urllib.request.Request(
-        "https://api.tts.ai/v1/tts", data=payload, headers=headers, method="POST"
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=180) as response:
-            audio = response.read()
-    except urllib.error.HTTPError as exc:
-        detail = exc.read(1000).decode("utf-8", errors="replace")
-        raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
-    if not audio.startswith(b"RIFF") or audio[8:12] != b"WAVE":
-        raise RuntimeError("TTS.ai did not return a WAV audio file")
-    with wave.open(io.BytesIO(audio), "rb") as wav:
-        if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
-            raise RuntimeError("TTS.ai WAV must be mono PCM16")
-        if wav.getframerate() != RATE:
-            raise RuntimeError(f"TTS.ai returned {wav.getframerate()} Hz; expected {RATE} Hz")
-        pcm = wav.readframes(wav.getnframes())
-    if not pcm:
-        raise RuntimeError("TTS.ai returned empty audio")
-    return pcm
+
+    def chunks(value, limit=4500):
+        remaining = value.strip()
+        while remaining:
+            if len(remaining) <= limit:
+                yield remaining
+                break
+            cut = remaining.rfind(" ", 0, limit)
+            if cut < limit // 2:
+                cut = limit
+            yield remaining[:cut].strip()
+            remaining = remaining[cut:].strip()
+
+    pcm_parts = []
+    for part in chunks(text):
+        payload = json.dumps({
+            "text": part, "model": model, "voice": voice,
+            "language": language, "speed": float(speed), "format": "wav"
+        }).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Accept": "audio/wav"}
+        if api_key:
+            headers["Authorization"] = "Bearer " + api_key
+        request = urllib.request.Request(
+            "https://api.tts.ai/v1/tts/", data=payload, headers=headers, method="POST"
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                audio = response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(1000).decode("utf-8", errors="replace")
+            raise RuntimeError(f"TTS.ai request failed ({exc.code}): {detail}") from exc
+        if not audio.startswith(b"RIFF") or audio[8:12] != b"WAVE":
+            raise RuntimeError("TTS.ai did not return WAV audio")
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            raise RuntimeError("FFmpeg is required to normalize hosted TTS audio")
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+             "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
+            input=audio, capture_output=True
+        )
+        if result.returncode or not result.stdout:
+            raise RuntimeError("Could not normalize TTS.ai WAV response")
+        pcm_parts.append(result.stdout)
+    if not pcm_parts:
+        raise RuntimeError("TTS.ai returned no audio")
+    return b"".join(pcm_parts)
 
 def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn=None,video_fn=None,mp3_fn=None):
     config=read_json(config_path)
