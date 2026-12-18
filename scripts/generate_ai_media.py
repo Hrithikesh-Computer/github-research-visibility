@@ -162,7 +162,7 @@ def build(config_path,state_dir,output_dir,api_key,generated_at=None,audio_fn=No
         atomic_write(directory/"storyboard.json",(json.dumps(board,indent=2)+"\\n").encode())
         pcm=asyncio.run(audio_fn(script,api_key,config["model"],config["voice"],config["voice_instructions"]))
         wav=directory/"narration.wav"; mp3=directory/"narration.mp3"; mp4=directory/"briefing.mp4"; vtt=directory/"subtitles.vtt"
-        write_wav(wav,pcm); run([shutil.which("ffmpeg") or "ffmpeg","-y","-i",str(wav),"-codec:a","libmp3lame","-qscale:a","3",str(mp3)])
+        write_wav(wav,pcm); mp3_fn(wav,mp3)
         atomic_write(vtt,vtt_text(script,duration(wav)).encode())
         with tempfile.TemporaryDirectory(prefix="media-render-") as tmp: video_fn(board,wav,mp4,config,tmp)
         rel=lambda p:str(p.relative_to(out))
