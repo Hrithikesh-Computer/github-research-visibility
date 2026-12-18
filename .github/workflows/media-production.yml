@@ -1,4 +1,4 @@
-name: AI audio and video production (Windows self-hosted)
+name: AI audio and video production (GitHub-hosted Linux)
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   generate-media:
     if: github.ref == 'refs/heads/main' && github.event.inputs.confirm_generation == 'GENERATE'
-    runs-on: [self-hosted, windows, x64, media-runner]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Check out trusted application code
@@ -36,45 +36,43 @@ jobs:
           path: ingestion-state
           persist-credentials: false
 
-      - name: Verify runner prerequisites
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+      - name: Install Linux media dependencies
         run: |
-          python --version
-          if ($LASTEXITCODE -ne 0) { throw "Python 3 is required on the runner." }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg fonts-dejavu-core
           ffmpeg -version
-          if ($LASTEXITCODE -ne 0) { throw "FFmpeg must be installed and available on PATH." }
-          if (!(Test-Path "C:/Windows/Fonts/arial.ttf")) { throw "Arial font file missing." }
-          if (!(Test-Path "C:/Windows/Fonts/arialbd.ttf")) { throw "Arial bold font file missing." }
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requirements.txt
 
       - name: Install Python dependencies
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         working-directory: app
         run: python -m pip install --disable-pip-version-check -r requirements.txt
 
       - name: Validate and test
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         working-directory: app
         run: |
-          python -m py_compile scripts/generate_ai_media.py
-          if ($LASTEXITCODE -ne 0) { throw "Python syntax check failed." }
+          python -m py_compile scripts/generate_ai_media.py scripts/persist_media_files.py
           python -m unittest discover -s tests -v
-          if ($LASTEXITCODE -ne 0) { throw "Test suite failed." }
 
       - name: Generate media from approved content only
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         working-directory: app
         env:
           TTS_AI_API_KEY: ${{ secrets.TTS_AI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           python scripts/generate_ai_media.py --media-config config/media.json --state-dir ../ingestion-state/data/ingestion --output-dir media-artifacts
-          if ($LASTEXITCODE -ne 0) { throw "Media generation failed." }
 
       - name: Persist generated media files into state checkout
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         working-directory: app
         run: |
           python scripts/persist_media_files.py --state-dir ../ingestion-state/data/ingestion --generated-dir media-artifacts
-          if ($LASTEXITCODE -ne 0) { throw "Media persistence failed." }
 
       - name: Upload media drafts and review records
         uses: actions/upload-artifact@v4
@@ -87,6 +85,9 @@ jobs:
           retention-days: 30
 
       - name: Write review instructions
-        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         run: |
-          "Media files, manifests, and review records were generated as drafts and uploaded as an artifact. Download, inspect, and manually commit the desired files to ingestion-state. No automatic push or publication occurred." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          {
+            echo "Media files, manifests, and review records were generated as drafts and uploaded as an artifact."
+            echo "Download, inspect, and manually commit the desired files to ingestion-state."
+            echo "No automatic push or publication occurred."
+          } >> "$GITHUB_STEP_SUMMARY"
