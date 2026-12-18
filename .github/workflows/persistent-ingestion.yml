@@ -23,12 +23,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Validate private state repository configuration
+        env:
+          STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+        run: |
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
+          test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_WRITE_TOKEN."; exit 1; }
       - name: Restore durable state branch
         uses: actions/checkout@v4
         with:
-          ref: ingestion-state
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
           path: state-checkout
-          persist-credentials: false
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
       - name: Restore ingestion files
         run: |
           mkdir -p data/ingestion
@@ -39,7 +48,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Reconcile and persist with bounded concurrency retry
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
@@ -52,7 +61,7 @@ jobs:
             echo "Ingestion persistence attempt ${attempt}/3"
 
             # Always start each attempt from the newest durable checkpoint.
-            git -C state-checkout fetch origin ingestion-state
+            git -C state-checkout fetch origin main
             git -C state-checkout reset --hard origin/ingestion-state
             rm -rf data/ingestion
             mkdir -p data/ingestion
@@ -92,7 +101,7 @@ jobs:
             fi
 
             git -C state-checkout commit -m "chore(ingestion): persist repository state"
-            if git -C state-checkout -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:ingestion-state; then
+            if git -C state-checkout -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:main; then
               echo "Ingestion state persisted successfully."
               exit 0
             fi
