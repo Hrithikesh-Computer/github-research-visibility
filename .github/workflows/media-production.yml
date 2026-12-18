@@ -24,7 +24,7 @@ jobs:
       - name: Check out trusted application code
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
           path: app
           persist-credentials: false
 
