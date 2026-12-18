@@ -31,11 +31,12 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         self.assertIn('refusing to overwrite it', self.workflow)
 
     def test_never_force_pushes_state(self):
-        self.assertNotRegex(self.workflow, r'git\\s+push[^\\n]*--force')
-        self.assertNotRegex(self.workflow, r'git\\s+push[^\\n]*-f(?:\\s|$)')
+        self.assertNotIn("--force", self.workflow)
+        self.assertNotIn("push -f ", self.workflow)
+        self.assertNotIn("push --force", self.workflow)
 
     def test_write_permission_is_scoped_to_contents(self):
-        self.assertIn("permissions:\\n  contents: write", self.workflow)
+        self.assertIn("permissions:" + chr(10) + "  contents: write", self.workflow)
 
 
 if __name__ == "__main__":
