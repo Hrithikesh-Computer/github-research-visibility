@@ -14,8 +14,8 @@
     "width": 1920,
     "height": 1080,
     "fps": 30,
-    "font_file": "C:/Windows/Fonts/arial.ttf",
-    "font_bold_file": "C:/Windows/Fonts/arialbd.ttf",
+    "font_file": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "font_bold_file": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "background": "0x101827",
     "panel": "0x1D2A3C",
     "accent": "0x5EEAD4"

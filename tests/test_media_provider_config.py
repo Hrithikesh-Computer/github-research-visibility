@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+
 class MediaProviderConfigTests(unittest.TestCase):
     def test_media_provider_is_hosted_and_approval_gated(self):
         config = json.loads((ROOT / "config" / "media.json").read_text(encoding="utf-8"))
@@ -19,10 +20,18 @@ class MediaProviderConfigTests(unittest.TestCase):
         self.assertIs(policy["social_scheduling"], False)
         self.assertIs(policy["media_review_required"], True)
 
-    def test_windows_runner_fonts_are_configured(self):
+    def test_hosted_linux_runner_fonts_are_configured(self):
         config = json.loads((ROOT / "config" / "media.json").read_text(encoding="utf-8"))
-        self.assertIn("C:/Windows/Fonts/", config["video"]["font_file"])
-        self.assertIn("C:/Windows/Fonts/", config["video"]["font_bold_file"])
+        font_dir = "/usr/share/fonts/truetype/dejavu/"
+        self.assertEqual(config["video"]["font_file"], font_dir + "DejaVuSans.ttf")
+        self.assertEqual(config["video"]["font_bold_file"], font_dir + "DejaVuSans-Bold.ttf")
+
+        workflow = (ROOT / ".github" / "workflows" / "media-production.yml").read_text(encoding="utf-8")
+        self.assertIn("runs-on: ubuntu-latest", workflow)
+        self.assertIn("fonts-dejavu-core", workflow)
+        self.assertIn("test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", workflow)
+        self.assertIn("test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
