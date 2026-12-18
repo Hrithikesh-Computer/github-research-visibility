@@ -81,7 +81,7 @@ class PersistentIngestionContractTests(unittest.TestCase):
             cfg.write_text(json.dumps(config), encoding="utf-8")
             state_dir = root / "state"
             state_dir.mkdir()
-            (state_dir / "events.jsonl").write_text('{"event_id": "ok"}\\n{broken\\n', encoding="utf-8")
+            (state_dir / "events.jsonl").write_text("\n".join(['{"event_id": "ok"}', "{broken", ""]), encoding="utf-8")
             with patch.object(ingestion, "GitHubEventCollector", UnexpectedCollector):
                 with self.assertRaisesRegex(RuntimeError, "Malformed event JSON"):
                     ingestion.run_ingestion(cfg, state_dir, api_get=lambda *_: [])
