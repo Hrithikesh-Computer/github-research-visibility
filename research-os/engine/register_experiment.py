@@ -3,7 +3,10 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from experiment_engine import register_experiment_spec, ExperimentError
+try:
+    from .experiment_engine import register_experiment_spec, ExperimentError
+except ImportError:
+    from experiment_engine import register_experiment_spec, ExperimentError
 
 
 def load(path):
