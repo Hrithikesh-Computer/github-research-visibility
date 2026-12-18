@@ -27,7 +27,9 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: approval-${{ inputs.asset_kind }}-${{ inputs.asset_id }}
+  # Serialize every writer that mutates the shared private state repository.
+  group: private-state-writes
+  cancel-in-progress: false
   cancel-in-progress: false
 jobs:
   record-decision:
