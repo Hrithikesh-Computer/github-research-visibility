@@ -140,6 +140,17 @@ class LivingPortfolioTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing evidence IDs"):
                 PORTFOLIO.build_portfolio(pconfig, rconfig, knowledge, state)
 
+    def test_missing_evidence_in_knowledge_link_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pconfig, rconfig, knowledge, state = self.write_inputs(root)
+            bad_links = [dict(self.links[0], evidence_ids=["missing-evidence"]), self.links[1]]
+            (knowledge / "knowledge_links.jsonl").write_text(
+                "".join(json.dumps(item) + "\n" for item in bad_links), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "Knowledge link .* references missing evidence IDs"):
+                PORTFOLIO.build_portfolio(pconfig, rconfig, knowledge, state)
+
     def test_profile_milestones_are_bounded(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
