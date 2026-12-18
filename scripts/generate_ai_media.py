@@ -48,20 +48,20 @@ def narration_text(markdown,disclosure,limit):
         line=raw.strip()
         if line.startswith("```"): code=not code; continue
         if code: continue
-        if re.match(r"^#{1,6}\\s+Evidence references",line,re.I): refs=True
+        if re.match(r"^#{1,6}\s+Evidence references",line,re.I): refs=True
         if refs or not line or line.startswith(">"): continue
-        line=re.sub(r"\\[([^\\]]+)\\]\\((https?://[^)]+)\\)",r"\\1",line)
-        line=re.sub(r"\\[[CE]\\d+\\]","",line); line=re.sub(r"^#{1,6}\\s+","",line)
-        line=re.sub(r"^[-*]\\s+","",line); line=re.sub(r"`([^`]+)`",r"\\1",line)
-        line=re.sub(r"\\*\\*(.*?)\\*\\*",r"\\1",line); line=re.sub(r"https?://\\S+","source link",line)
-        line=re.sub(r"\\s+"," ",line).strip()
+        line=re.sub(r"\[([^]]+)\]((https?://[^)]+))",r"\\1",line)
+        line=re.sub(r"\[[CE]\d+\]","",line); line=re.sub(r"^#{1,6}\s+","",line)
+        line=re.sub(r"^[-*]\s+","",line); line=re.sub(r"`([^`]+)`",r"\\1",line)
+        line=re.sub(r"\*\*(.*?)\*\*",r"\\1",line); line=re.sub(r"https?://\S+","source link",line)
+        line=re.sub(r"\s+"," ",line).strip()
         if line: lines.append(line)
     body=" ".join(lines); full=disclosure.strip()+" "+body
     if len(full)>int(limit): raise ValueError("Narration exceeds configured character limit")
     if len(body)<80: raise ValueError("Approved content too short for media")
     return full
 def make_storyboard(title,text,maximum):
-    sentences=[x.strip() for x in re.split(r"(?<=[.!?])\\s+",text) if x.strip()]
+    sentences=[x.strip() for x in re.split(r"(?<=[.!?])\s+",text) if x.strip()]
     if not sentences: raise ValueError("No narration")
     count=min(max(2,int(maximum)),len(sentences)); target=max(1,sum(len(x.split()) for x in sentences)/count)
     groups=[[] for _ in range(count)]; index=0; words=0
@@ -106,7 +106,7 @@ def write_wav(path,pcm):
 def duration(path):
     with wave.open(str(path),"rb") as f: return f.getnframes()/f.getframerate()
 def vtt_text(text,seconds):
-    parts=[x.strip() for x in re.split(r"(?<=[.!?])\\s+",text) if x.strip()]; weights=[max(1,len(x)) for x in parts]; total=sum(weights); cursor=0.0
+    parts=[x.strip() for x in re.split(r"(?<=[.!?])\s+",text) if x.strip()]; weights=[max(1,len(x)) for x in parts]; total=sum(weights); cursor=0.0
     def stamp(v):
         ms=int(v*1000); h,ms=divmod(ms,3600000); m,ms=divmod(ms,60000); s,ms=divmod(ms,1000); return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
     out=["WEBVTT","","NOTE Cue timing is estimated from text length; review alignment.",""]
