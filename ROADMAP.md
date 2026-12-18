@@ -99,11 +99,16 @@ The existing report scripts and workflows stay in place until replacements demon
 - Generate audiovisual assets only for selected high-value changes or weekly episodes.
 
 ### Phase 7 — approval workspace
-- Provide a review queue for claims, articles, portfolio changes, audio, video, and social adaptations.
-- Support draft, in-review, approved, rejected, revoked, and stale states.
-- Invalidate approvals when the asset revision or evidence set changes.
-- Preserve reviewer, timestamp, revision, and decision history.
-- Do not provide publish or schedule actions in the initial product.
+- [x] Add a human-triggered GitHub Actions review workflow for content and media.
+- [x] Capture the authenticated GitHub actor as reviewer identity.
+- [x] Require the exact current asset revision and evidence-ID set.
+- [x] Enforce draft -> in_review -> approved/rejected and approved -> revoked transitions.
+- [x] Persist a current approval projection plus append-only transition audit events.
+- [x] Reject stale revisions, mismatched evidence, duplicate projections, and invalid state transitions.
+- [x] Keep publish and scheduling actions absent.
+- [ ] Add a browsable approval queue and rendered previews in the dashboard.
+- [ ] Add claim-level accept/reject and inline edit feedback.
+- [ ] Add stale-state reconciliation and notification summaries.
 
 ### Phase 8 — dashboard and operationalization
 - Show repositories, milestones, research topics, new evidence, open questions, and stale portfolio sections.

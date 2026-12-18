@@ -1,0 +1,47 @@
+name: Operational health and state backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: operational-health-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  operational-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Collect workflow health
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          INGESTION_STATE_DIR: data/ingestion
+        run: python scripts/collect_operational_metrics.py
+      - name: Back up available ingestion state
+        if: hashFiles('data/ingestion/**') != ''
+        run: |
+          python scripts/backup_ingestion_state.py create \
+            --source data/ingestion \
+            --output operational-state-backup.tar.gz
+          python scripts/backup_ingestion_state.py verify \
+            --archive operational-state-backup.tar.gz
+      - name: Upload private operational artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: operational-health-${{ github.run_id }}
+          path: |
+            data/ingestion/operations/
+            operational-state-backup.tar.gz
+          if-no-files-found: warn
+          retention-days: 14

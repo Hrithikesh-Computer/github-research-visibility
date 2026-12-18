@@ -1,0 +1,111 @@
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("dashboard_builder", ROOT / "dashboard" / "build_dashboard.py")
+BUILDER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(BUILDER)
+
+
+class DashboardBuilderTests(unittest.TestCase):
+    def write_json(self, path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value), encoding="utf-8")
+
+    def write_jsonl(self, path, rows):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    def fixture(self, root):
+        repo = "owner/public-project"
+        private = "owner/private-project"
+        registry = root / "repositories.json"
+        state = root / "state"
+        output = root / "site"
+        self.write_json(registry, {"schema_version": 1, "repositories": [
+            {"full_name": repo, "visibility": "public", "enabled": True, "purpose": "Public project"},
+            {"full_name": private, "visibility": "private", "enabled": True, "purpose": "Private project"}
+        ]})
+        change = {
+            "id": "change-1", "repository": {"full_name": repo, "visibility": "public"},
+            "observed_at": "2026-12-18T10:00:00Z", "category": "architecture",
+            "observations": [{"text": "A public change"}], "evidence_ids": ["ev-1"],
+            "source": {"url": "https://github.com/owner/public-project/commit/abc"}
+        }
+        private_change = {
+            "id": "private-change", "repository": {"full_name": private, "visibility": "private"},
+            "observed_at": "2026-12-18T11:00:00Z", "category": "security",
+            "observations": [{"text": "Private change"}], "evidence_ids": ["private-ev"],
+            "source": {"url": "https://github.com/owner/private-project/commit/def"}
+        }
+        self.write_jsonl(state / "knowledge_projects.jsonl", [
+            {"project_id": "project-1", "repository": repo, "name": "Public Project", "description": "Public"},
+            {"project_id": "private-1", "repository": private, "name": "Private Project", "description": "Private"}
+        ])
+        self.write_jsonl(state / "engineering_changes.jsonl", [change, private_change])
+        self.write_jsonl(state / "events.jsonl", [])
+        self.write_jsonl(state / "milestones.jsonl", [])
+        self.write_jsonl(state / "knowledge_topics.jsonl", [{"topic_id": "topic-1", "name": "Agent reliability"}])
+        self.write_jsonl(state / "knowledge_links.jsonl", [])
+        self.write_jsonl(state / "evidence.jsonl", [{
+            "id": "ev-1", "evidence_type": "commit", "verification_status": "observed",
+            "excerpt": "Public evidence", "source_ref": "commit abc",
+            "source_url": "https://github.com/owner/public-project/commit/abc"
+        }, {
+            "id": "private-ev", "evidence_type": "commit", "verification_status": "observed",
+            "excerpt": "Private evidence", "source_ref": "private commit",
+            "source_url": "https://github.com/owner/private-project/commit/def"
+        }])
+        return registry, state, output
+
+    def test_dashboard_includes_only_enabled_public_repositories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["pipeline"]["repository_count"], 1)
+            self.assertEqual(data["pipeline"]["engineering_change_count"], 1)
+            self.assertEqual(data["projects"][0]["repository"], "owner/public-project")
+            self.assertNotIn("Private Project", json.dumps(data))
+            self.assertTrue((output / "index.html").is_file())
+            self.assertTrue((output / "app.js").is_file())
+            self.assertTrue((output / "styles.css").is_file())
+            self.assertTrue((output / "data.json").is_file())
+
+    def test_missing_optional_ledgers_produce_empty_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry = root / "repositories.json"
+            state = root / "state"
+            output = root / "site"
+            self.write_json(registry, {"schema_version": 1, "repositories": [
+                {"full_name": "owner/repo", "visibility": "public", "enabled": True}
+            ]})
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["pipeline"]["engineering_change_count"], 0)
+            self.assertEqual(data["content_assets"], [])
+            self.assertEqual(data["media_assets"], [])
+
+    def test_malformed_jsonl_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.jsonl"
+            path.write_text("{not json}\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Malformed JSONL"):
+                BUILDER.read_jsonl(path)
+
+    def test_unconfigured_repository_change_is_excluded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry, state, output = self.fixture(Path(tmp))
+            self.write_jsonl(state / "engineering_changes.jsonl", [{
+                "id": "unknown", "repository": {"full_name": "someone/else", "visibility": "public"},
+                "observed_at": "2026-12-18T10:00:00Z", "evidence_ids": [],
+                "observations": [], "source": {}
+            }])
+            data = BUILDER.build(registry, state, output)
+            self.assertEqual(data["pipeline"]["engineering_change_count"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

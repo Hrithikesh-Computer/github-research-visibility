@@ -1,0 +1,5 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","title":"ApprovalEvent","type":"object","additionalProperties":false,
+ "required":["schema_version","event_id","asset_kind","asset_id","asset_revision","evidence_ids","from_state","to_state","action","reviewer","occurred_at","notes"],
+ "properties":{"schema_version":{"const":1},"event_id":{"type":"string","minLength":1},"asset_kind":{"enum":["content","media"]},"asset_id":{"type":"string","minLength":1},"asset_revision":{"type":"string","minLength":1},"evidence_ids":{"type":"array","items":{"type":"string"},"uniqueItems":true},"from_state":{"enum":["draft","in_review","approved","rejected","revoked","stale"]},"to_state":{"enum":["draft","in_review","approved","rejected","revoked","stale"]},"action":{"enum":["start_review","approve","reject","revoke"]},"reviewer":{"type":"string","minLength":1},"occurred_at":{"type":"string","format":"date-time"},"notes":{"type":"string"}}
+}
