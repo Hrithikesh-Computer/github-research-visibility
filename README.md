@@ -15,7 +15,7 @@ A personal, evidence-led engineering intelligence workspace. It collects public 
 
 The written-content generator is deterministic and does not require an LLM. The optional media workflow calls a hosted TTS provider and uses FFmpeg to assemble narrated motion-graphics video. It runs only when manually triggered on a dedicated Windows self-hosted runner. It requires an approved article revision and exact evidence lineage, and creates a second media-review record.
 
-Hosted free tiers have provider-specific rate limits, quotas, model/voice availability, and licensing terms. Check the current provider documentation before use. The configuration limits each run to one approved asset and a maximum of 4,500 narration characters.
+Hosted free tiers have provider-specific rate limits, quotas, model/voice availability, and licensing terms. Check the current provider documentation before use. The configuration limits each run to one approved asset and 450 narration characters, keeping it to one anonymous free-tier TTS request.
 
 See `config/content.json`, `config/media.json`, `docs/runbooks/content-production.md`, and `docs/runbooks/ai-media-production.md`.
 
