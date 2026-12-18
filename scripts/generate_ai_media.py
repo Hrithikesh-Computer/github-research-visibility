@@ -68,6 +68,7 @@ def make_storyboard(title,text,maximum):
     for sentence in sentences:
         if index<count-1 and words>=target and groups[index]: index+=1; words=0
         groups[index].append(sentence); words+=len(sentence.split())
+    groups=[group for group in groups if group]
     slides=[]
     for n,group in enumerate(groups,1):
         body=" ".join(group).strip(); slides.append({"slide":n,"heading":title[:90] if n==1 else f"Engineering briefing | {n:02d}","narration":body,"word_count":len(body.split())})
