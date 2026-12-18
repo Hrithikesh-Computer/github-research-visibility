@@ -7,7 +7,10 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backup_ingestion_state import verify_backup
+try:
+    from .backup_ingestion_state import verify_backup
+except ImportError:  # Executed directly by the workflow script.
+    from backup_ingestion_state import verify_backup
 
 
 def read_json(path, default):
