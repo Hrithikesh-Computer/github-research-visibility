@@ -42,7 +42,7 @@ def build_report(root=ROOT, state_dir=None, environ=None):
         except (OSError, json.JSONDecodeError) as exc:
             config_errors.append(f"{name}: {exc}")
     checks.append(check("configuration_json", "fail" if config_errors else "pass",
-                        "; ".join(config_errors) if config_errors else "All four configuration files parse.",
+                        "; ".join(config_errors) if config_errors else "All configured JSON files parse.",
                         "critical"))
 
     registry = configs.get("repositories.json", {})
