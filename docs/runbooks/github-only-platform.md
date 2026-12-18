@@ -30,7 +30,7 @@ Then configure the public code repository's Actions settings:
 5. Enable GitHub Pages for this public code repository, using **GitHub Actions** as the build/deployment source; do not dispatch publishing until the private-state configuration and public content review are complete.
 6. Keep the private state repository's default branch private and grant access only to the account and required automation identity.
 
-The state token is read-only for the public publishing workflow. State-writing workflows need a separate credential scoped to the private state repository; do not reuse a read-only token for writes.
+The read token is used by read-only dashboard and public-site build jobs. The write token is used only by trusted scheduled/manual workflows that update private state. Never expose either token to fork pull-request code.
 
 ## Public portfolio workflow
 
@@ -51,7 +51,7 @@ This is a public publishing action. Dispatch it only after reviewing the publica
 
 ## Current migration requirement
 
-The current ingestion and approval workflows still use the \`ingestion-state\` branch in this public repository. They must be migrated to the private state repository before this platform can be considered private or safe for unpublished content.
+The migrated workflows now use the private repository's `main` branch. The old public `ingestion-state` branch is retained temporarily as a rollback/source snapshot and must not receive new writes after migration.
 
 Migration must be done deliberately:
 
