@@ -1,0 +1,23 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/content_asset.schema.json",
+  "title":"ContentAsset",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","asset_id","content_type","title","body_file","body_sha256","asset_revision","source_change_ids","claim_ids","evidence_ids","status","generated_at","generator_version"],
+  "properties":{
+    "schema_version":{"const":1},
+    "asset_id":{"type":"string","minLength":1},
+    "content_type":{"enum":["technical_note","linkedin_post","x_thread","instagram_carousel","dev_article","threads_post"]},
+    "title":{"type":"string","minLength":1},
+    "body_file":{"type":"string","pattern":"^assets/[a-zA-Z0-9_-]+\\.md$"},
+    "body_sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "asset_revision":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "source_change_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "claim_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "status":{"const":"draft_requires_review"},
+    "generated_at":{"type":"string","format":"date-time"},
+    "generator_version":{"const":"evidence_content_v1"}
+  }
+}
