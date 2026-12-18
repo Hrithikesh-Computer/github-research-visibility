@@ -56,7 +56,18 @@ jobs:
           git add data/ingestion/
           if git diff --cached --quiet; then
             echo "No ingestion-state changes to persist."
-          else
-            git commit -m "chore(ingestion): persist repository state"
-            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:ingestion-state
+            exit 0
           fi
+
+          # Fail closed if another writer advanced the durable branch after
+          # this run restored it. Never force-push or overwrite newer state.
+          git fetch origin ingestion-state
+          RESTORED_HEAD="$(git rev-parse HEAD)"
+          REMOTE_HEAD="$(git rev-parse origin/ingestion-state)"
+          if [ "$RESTORED_HEAD" != "$REMOTE_HEAD" ]; then
+            echo "::error::ingestion-state advanced during this run; refusing to overwrite it. The next scheduled run will restore the latest checkpoint."
+            exit 1
+          fi
+
+          git commit -m "chore(ingestion): persist repository state"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:ingestion-state
