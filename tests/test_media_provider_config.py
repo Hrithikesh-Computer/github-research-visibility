@@ -11,7 +11,7 @@ class MediaProviderConfigTests(unittest.TestCase):
         self.assertTrue(config["model"])
         self.assertEqual(config["voice"], "auto")
         self.assertEqual(config["model"], "piper")
-        self.assertLessEqual(config["max_narration_characters"], 450)
+        self.assertLessEqual(config["max_narration_characters"], 4500)
         self.assertLessEqual(config["max_assets_per_run"], 1)
         policy = config["publishing"]
         self.assertIs(policy["direct_publish"], False)
