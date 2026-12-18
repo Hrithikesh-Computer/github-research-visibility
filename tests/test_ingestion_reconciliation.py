@@ -71,7 +71,7 @@ class CommitReconciliationTests(unittest.TestCase):
             repo, first_state, "2026-01-02T00:06:00Z"
         )
 
-        self.assertEqual([e["source_id"] for e in second_events], ["old"])
+        self.assertEqual(second_events, [])
         self.assertEqual(second_state["last_seen_commit_sha"], "new")
         self.assertEqual(second_state["commit_scan_target_sha"], "")
         self.assertEqual(second_state["commit_scan_next_page"], 1)
