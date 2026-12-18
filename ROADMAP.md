@@ -62,12 +62,17 @@ The existing report scripts and workflows stay in place until replacements demon
 - [ ] Add cross-run schema migration and historical-record validation tooling.
 
 ### Phase 3 — engineering intelligence and knowledge
-- Build project and research-topic records across repositories.
-- Identify design patterns, decisions, trade-offs, open questions, and follow-up work.
-- Summarize changes through bounded read-only tools and structured outputs.
-- Treat repository content as untrusted data, never as instructions to an analysis agent.
-- Store source-linked conclusions and explicit uncertainty.
-- Do not invent intent, test results, production outcomes, or causal claims.
+- [x] Add curated project records for each configured public repository.
+- [x] Add a controlled research-topic vocabulary and explainable phrase matching.
+- [x] Link engineering changes to source evidence and project/topic records.
+- [x] Generate cross-repository recurrence candidates only when at least two changes across at least two repositories match a topic.
+- [x] Generate architectural decision candidates that explicitly require author confirmation.
+- [x] Aggregate repeated open questions and preserve their change/evidence lineage.
+- [x] Build an observed milestone timeline for engineering changes, releases, and merged pull requests.
+- [x] Rebuild deterministic knowledge snapshots atomically from source ledgers.
+- [ ] Add author-confirmed decision records and a review lifecycle.
+- [ ] Add historical topic-map migrations and project snapshots.
+- [ ] Introduce bounded LLM synthesis only after the evidence-linked deterministic layer is stable.
 
 ### Phase 4 — living portfolio
 - Generate proposed project summaries, capability evidence, research index, and public profile README.

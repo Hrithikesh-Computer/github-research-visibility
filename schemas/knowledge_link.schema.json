@@ -1,0 +1,20 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/knowledge_link.schema.json",
+  "title":"KnowledgeLink",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","link_id","source_type","source_id","relation","target_type","target_id","evidence_ids","derivation","status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "link_id":{"type":"string","minLength":1},
+    "source_type":{"enum":["project","engineering_change","research_topic","evidence_record"]},
+    "source_id":{"type":"string","minLength":1},
+    "relation":{"enum":["contains_change","supports_topic","supported_by","associated_with","supports_candidate"]},
+    "target_type":{"enum":["project","engineering_change","research_topic","evidence_record","decision_candidate","pattern_candidate"]},
+    "target_id":{"type":"string","minLength":1},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"uniqueItems":true},
+    "derivation":{"enum":["curated_knowledge_map","rule_based_v1","source_event"]},
+    "status":{"enum":["configured","inferred","observed"]}
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/project_record.schema.json",
+  "title":"ProjectRecord",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","project_id","name","repository","description","project_kind","source","record_status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "project_id":{"type":"string","minLength":1},
+    "name":{"type":"string","minLength":1},
+    "repository":{"type":"string","minLength":3},
+    "description":{"type":"string"},
+    "project_kind":{"enum":["engineering","research","portfolio"]},
+    "source":{"const":"curated_knowledge_map"},
+    "record_status":{"const":"configured"}
+  }
+}
