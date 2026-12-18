@@ -70,7 +70,7 @@ def make_storyboard(title,text,maximum):
         groups[index].append(sentence); words+=len(sentence.split())
     slides=[]
     for n,group in enumerate(groups,1):
-        body=" ".join(group); slides.append({"slide":n,"heading":title[:90] if n==1 else f"Engineering briefing | {n:02d}","narration":body,"word_count":len(body.split())})
+        body=" ".join(group).strip(); slides.append({"slide":n,"heading":title[:90] if n==1 else f"Engineering briefing | {n:02d}","narration":body,"word_count":len(body.split())})
     return {"schema_version":1,"title":title,"slides":slides,"voice_disclosure":"AI-generated voice"}
 async def realtime_audio(text,api_key,model,voice,instructions):
     import websockets
@@ -132,7 +132,11 @@ def render_video(board,wav,dest,config,tmp):
         clips.append(clip)
     concat=Path(tmp)/"concat.txt"; concat.write_text("".join("file '"+str(p)+"'\\n" for p in clips),encoding="utf-8")
     run([ffmpeg,"-y","-f","concat","-safe","0","-i",str(concat),"-i",str(wav),"-c:v","copy","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",str(dest)])
-def build(config_path,state_dir,output_dir,api_key,generated_at=None,audio_fn=None,video_fn=None):
+def encode_mp3(wav_path, mp3_path):
+    ffmpeg=shutil.which("ffmpeg")
+    if not ffmpeg: raise RuntimeError("FFmpeg is required to encode MP3")
+    run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
+def build(config_path,state_dir,output_dir,api_key,generated_at=None,audio_fn=None,video_fn=None,mp3_fn=None):
     config=read_json(config_path)
     if config.get("schema_version")!=1: raise RuntimeError("Unsupported media config")
     policy=config.get("publishing",{})
@@ -143,7 +147,7 @@ def build(config_path,state_dir,output_dir,api_key,generated_at=None,audio_fn=No
     state=Path(state_dir); out=Path(output_dir); content=state/"content"; assets=select_approved(state,config)
     media=state/"media"; media.mkdir(parents=True,exist_ok=True); manifest_path=media/"media_manifest.jsonl"; approvals_path=media/"media_approvals.jsonl"
     old_manifest=read_jsonl(manifest_path); old_approvals=read_jsonl(approvals_path); old_by_source={x["source_content_asset_id"]:x for x in old_manifest}; approvals_by_id={x["media_id"]:x for x in old_approvals}
-    out.mkdir(parents=True,exist_ok=True); audio_fn=audio_fn or realtime_audio; video_fn=video_fn or render_video; generated=[]
+    out.mkdir(parents=True,exist_ok=True); audio_fn=audio_fn or realtime_audio; video_fn=video_fn or render_video; mp3_fn=mp3_fn or encode_mp3; generated=[]
     for asset in assets:
         body_path=content/asset["body_file"]
         if not body_path.exists(): raise FileNotFoundError("Approved content body missing")

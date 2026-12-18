@@ -62,6 +62,9 @@ class AIMediaTests(unittest.TestCase):
     async def fake_audio(self, text, api_key, model, voice, instructions):
         return b"\x00\x00" * 24000
 
+    def fake_mp3(self, wav, destination):
+        Path(destination).write_bytes(b"fake-mp3")
+
     def fake_video(self, board, wav, destination, config, temp):
         Path(destination).write_bytes(b"fake-mp4")
 
@@ -111,7 +114,7 @@ class AIMediaTests(unittest.TestCase):
             config, state, output = self.setup_state(root)
             records, summary = MEDIA.build(
                 config, state, output, "test-key", generated_at="2026-12-18T12:00:00Z",
-                audio_fn=self.fake_audio, video_fn=self.fake_video
+                audio_fn=self.fake_audio, video_fn=self.fake_video, mp3_fn=self.fake_mp3
             )
             manifest = [json.loads(x) for x in (state / "media" / "media_manifest.jsonl").read_text().splitlines()]
             approvals = [json.loads(x) for x in (state / "media" / "media_approvals.jsonl").read_text().splitlines()]
