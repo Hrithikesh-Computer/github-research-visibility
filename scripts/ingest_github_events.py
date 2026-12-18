@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import urllib.parse
+import uuid
 from pathlib import Path
 
 import generate_visibility_report as github
