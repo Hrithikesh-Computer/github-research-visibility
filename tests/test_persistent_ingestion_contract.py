@@ -174,7 +174,7 @@ class PersistentIngestionContractTests(unittest.TestCase):
                 "schema_version": 1,
                 "repositories": {"example/public": {"last_seen_commit_sha": "known-good"}},
             }
-            original_events = '{"event_id":"existing-event"}\\n'
+            original_events = '{"event_id":"existing-event"}\n'
             (state_dir / "state.json").write_text(json.dumps(original_state), encoding="utf-8")
             (state_dir / "events.jsonl").write_text(original_events, encoding="utf-8")
             with patch.object(ingestion, "GitHubEventCollector", FailingCollector):
