@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research OS · Benchmark Intelligence</title>
+<style>
+:root{color-scheme:dark;--bg:#10141c;--panel:#191f2b;--line:#30394a;--muted:#a6b1c2;--text:#edf2fa;--accent:#91b8ff;--good:#8dd9ad;--warn:#f1ca83}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+header{padding:22px 28px;border-bottom:1px solid var(--line)}h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 12px}p,small,.muted{color:var(--muted)}
+main{max-width:1400px;margin:auto;padding:22px;display:grid;gap:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}input,select{width:100%;background:#0e131b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px}
+button{background:#27344a;border:1px solid var(--line);color:var(--text);padding:9px 13px;border-radius:8px;cursor:pointer}button:disabled{opacity:.4}
+.kpis{display:flex;gap:24px;flex-wrap:wrap}.kpis strong{font-size:22px;display:block}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.pill{display:inline-block;padding:2px 8px;border-radius:20px;background:#263448;color:#c9ddff;font-size:12px}.ok{color:var(--good)}.warning{border-left:3px solid #d6a64e;padding:10px 13px;background:#302819;color:#f1d7a5}
+.detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.field{padding:9px;background:#111722;border-radius:8px}.field b{display:block;font-size:12px;color:var(--muted);font-weight:500}.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+#comparison{white-space:pre-wrap;overflow-wrap:anywhere}.empty{padding:22px;text-align:center;color:var(--muted)}
+@media(max-width:700px){main{padding:12px}header{padding:18px}}
+</style>
+</head>
+<body>
+<header><h1>Research OS · Benchmark Intelligence</h1><small>Read-only local analysis of accepted metadata-review records</small></header>
+<main>
+<section class="panel">
+<h2>Load accepted evidence</h2>
+<div class="warning">This dashboard reads local JSONL/JSON files only. It does not connect to GitHub or a server, and it cannot approve, edit, or publish evidence. “Accepted” means metadata and review provenance passed—not independent scientific reproduction.</div>
+<div class="grid" style="margin-top:14px">
+<div><label for="ledger">Accepted benchmark ledger (.jsonl or .json)</label><input id="ledger" type="file" accept=".jsonl,.json,application/json"></div>
+<div><label for="search">Search model, dataset, task, metric, source</label><input id="search" type="search" placeholder="e.g. Llama, PopQA, accuracy"></div>
+<div><label for="dataset">Dataset filter</label><select id="dataset"><option value="">All datasets</option></select></div>
+<div><label for="metric">Metric filter</label><select id="metric"><option value="">All metrics</option></select></div>
+</div>
+<div class="kpis" style="margin-top:18px"><div><strong id="total">0</strong><small>Loaded records</small></div><div><strong id="visible">0</strong><small>Matching records</small></div><div><strong id="reproduced">0</strong><small>Independently reproduced</small></div><div><strong id="sources">0</strong><small>Distinct sources</small></div></div>
+</section>
+<section class="panel">
+<div class="actions" style="justify-content:space-between"><h2>Evidence register</h2><button id="export" disabled>Export filtered JSON</button></div>
+<div class="table-wrap"><table><thead><tr><th>Model</th><th>Task / Dataset</th><th>Metric</th><th>Value</th><th>Protocol</th><th>Source locator</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="empty">Load an accepted ledger to inspect records.</td></tr></tbody></table></div>
+</section>
+<section class="panel">
+<h2>Record details</h2><div id="detail" class="empty">Select a record to inspect its provenance.</div>
+</section>
+<section class="panel">
+<h2>Conservative comparison</h2>
+<p>Select two records. A comparison is permitted only when task, dataset, split, metric, unit, direction, evaluation protocol, shot count and contamination policy match exactly. Missing metadata is treated as a difference, never inferred.</p>
+<div class="grid">
+<div><label for="left">First record</label><select id="left" disabled><option value="">Load records first</option></select></div>
+<div><label for="right">Second record</label><select id="right" disabled><option value="">Load records first</option></select></div>
+<div style="align-self:end"><button id="compare" disabled>Compare records</button></div>
+</div>
+<div id="comparison" class="field" style="margin-top:12px">No comparison performed.</div>
+</section>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);let records=[],filtered=[],selected=null;
+const comparability=["task","dataset","dataset_split","metric","metric_unit","metric_direction","evaluation_protocol","shot_count","data_contamination_policy"];
+function esc(v){return String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function parseLedger(text){let data;if(text.trim().startsWith("["))data=JSON.parse(text);else data=text.split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line));if(!Array.isArray(data))throw Error("Expected JSON array or JSONL.");return data.filter(x=>x&&typeof x==="object"&&!Array.isArray(x))}
+function options(id,values,first){const el=$(id),old=el.value;el.replaceChildren();const base=document.createElement("option");base.value="";base.textContent=first;el.append(base);[...new Set(values.filter(v=>v!==null&&v!==undefined).map(String))].sort().forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.append(o)});if([...el.options].some(o=>o.value===old))el.value=old}
+function update(){
+ const q=$("search").value.trim().toLowerCase(),ds=$("dataset").value,mt=$("metric").value;
+ filtered=records.filter(r=>{const hay=[r.model,r.task,r.dataset,r.metric,r.source_id,r.benchmark_id].join(" ").toLowerCase();return(!q||hay.includes(q))&&(!ds||String(r.dataset)===ds)&&(!mt||String(r.metric)===mt)});
+ $("total").textContent=records.length;$("visible").textContent=filtered.length;$("reproduced").textContent=records.filter(r=>r.independently_reproduced===true).length;$("sources").textContent=new Set(records.map(r=>r.source_id)).size;
+ const body=$("rows");body.replaceChildren();
+ if(!filtered.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="empty";td.textContent="No matching benchmark records.";tr.append(td);body.append(tr)}
+ filtered.forEach(r=>{const tr=document.createElement("tr");tr.innerHTML="<td>"+esc(r.model)+"</td><td>"+esc(r.task)+"<br><small>"+esc(r.dataset)+" / "+esc(r.dataset_split)+"</small></td><td>"+esc(r.metric)+"</td><td>"+esc(r.metric_value)+" "+esc(r.metric_unit||"")+"</td><td>"+esc(r.evaluation_protocol)+"</td><td>"+esc(r.source_id)+"<br><small>p. "+esc(r.page_number)+"</small></td><td><span class='pill'>"+esc(r.acceptance_status||"accepted")+"</span><br><small>"+(r.independently_reproduced===true?"<span class='ok'>Reproduced</span>":"Not reproduced")+"</small></td>";tr.addEventListener("click",()=>showDetail(r));body.append(tr)});
+ options("left",records.map(r=>r.benchmark_id),"Select first record");options("right",records.map(r=>r.benchmark_id),"Select second record");
+ $("left").disabled=$("right").disabled=records.length===0;$("compare").disabled=records.length<2;$("export").disabled=filtered.length===0;
+}
+function showDetail(r){selected=r;const d=$("detail");d.className="detail";d.replaceChildren();Object.entries(r).forEach(([k,v])=>{const box=document.createElement("div");box.className="field";const b=document.createElement("b");b.textContent=k;const span=document.createElement("span");span.textContent=typeof v==="object"?JSON.stringify(v):String(v??"—");box.append(b,span);d.append(box)})}
+$("ledger").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{records=parseLedger(await f.text());options("dataset",records.map(r=>r.dataset),"All datasets");options("metric",records.map(r=>r.metric),"All metrics");update();$("comparison").textContent="Ledger loaded. Choose two records to compare."}catch(err){alert("Unable to load ledger: "+err.message)}});
+["search","dataset","metric"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",update));
+$("compare").addEventListener("click",()=>{
+ const a=records.find(r=>r.benchmark_id===$("left").value),b=records.find(r=>r.benchmark_id===$("right").value);
+ if(!a||!b){$("comparison").textContent="Select two records.";return}
+ const differences=comparability.filter(k=>a[k]!==b[k]);
+ const reproduced=a.independently_reproduced===true&&b.independently_reproduced===true;
+ let result={left:a.benchmark_id,right:b.benchmark_id,comparable:differences.length===0,status:differences.length?"conditions_differ":"metadata_comparable",mismatches:differences,metric_values:[a.metric_value,b.metric_value],scientific_conclusion:"not_established",both_independently_reproduced:reproduced};
+ $("comparison").textContent=JSON.stringify(result,null,2);
+});
+$("export").addEventListener("click",()=>{const blob=new Blob([JSON.stringify(filtered,null,2)+"\n"],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="research-os-filtered-benchmarks.json";a.click();URL.revokeObjectURL(url)});
+update();
+})();
+</script>
+</body></html>
