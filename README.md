@@ -13,7 +13,7 @@ A personal, evidence-led engineering intelligence workspace. It collects public 
 
 ## Content and media production
 
-The written-content generator is deterministic and does not require an LLM. The optional media workflow calls a hosted TTS provider and uses FFmpeg to assemble narrated motion-graphics video. It runs only when manually triggered on a dedicated Windows self-hosted runner. It requires an approved article revision and exact evidence lineage, and creates a second media-review record.
+The written-content generator is deterministic and does not require an LLM. The optional media workflow calls a hosted TTS provider and uses FFmpeg to assemble narrated motion-graphics video. It runs manually on a GitHub-hosted Ubuntu runner, using FFmpeg and DejaVu fonts. Generated media and review records are persisted as private drafts in the separate state repository and also uploaded as a temporary Actions artifact. It requires an approved article revision and exact evidence lineage, and creates a second media-review record.
 
 Hosted free tiers have provider-specific rate limits, quotas, model/voice availability, and licensing terms. Check the current provider documentation before use. The configuration limits each run to one approved asset and 450 narration characters, keeping it to one anonymous free-tier TTS request.
 
@@ -21,4 +21,4 @@ See `config/content.json`, `config/media.json`, `docs/runbooks/content-productio
 
 ## Publishing safety
 
-Everything generated is a draft. No external publication or scheduling is performed. No AI component can approve its own work or initiate external actions.
+Generated content and media remain drafts until a human records the appropriate exact-revision approval. The separate portfolio deployment workflow requires a typed `PUBLISH` confirmation and refuses to deploy when no eligible approved articles exist. No AI component can approve its own work, publish content, or schedule social posts.
