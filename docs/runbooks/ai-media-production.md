@@ -2,11 +2,11 @@
 
 ## Hosted free speech model
 
-The configured provider is TTS.ai using the Piper model (`piper`) with an English voice. TTS.ai's API documentation lists Piper, VITS and MeloTTS as free-model TTS choices; it lists Kokoro as a standard-tier model in its character-usage table, so this project does not select Kokoro by default.
+The configured provider is TTS.ai using the Piper model (`piper`) with an English voice. TTS.ai's API documentation lists Piper, VITS, MeloTTS and Kokoro as free models in its current free-tier overview; confirm the current model and voice catalogue before changing the configuration.
 
 TTS.ai documents anonymous free use without an API key, up to 5,000 characters per day per IP, 500 characters per request and 10 requests per minute. The generator splits text into 450-character requests and caps one narration at 4,500 characters. Actual quota can be shared with other requests from the same public IP. If the free allowance is exhausted, generation stops; it does not silently switch to a paid provider.
 
-The documented API flow is:
+The configured voice is resolved from the provider's live voice catalogue at runtime, so the workflow does not rely on a hard-coded provider voice ID. The documented API flow is:
 1. POST JSON to `https://api.tts.ai/v1/tts/` with model, text, voice and output format.
 2. Poll `https://api.tts.ai/v1/speech/results/?uuid=...` every 1–2 seconds.
 3. Download the returned `result_url`.
