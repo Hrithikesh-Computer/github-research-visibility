@@ -32,6 +32,12 @@
       "visibility": "public",
       "enabled": true,
       "purpose": "public GitHub profile"
+    },
+    {
+      "full_name": "Hrithikesh-Computer/github-research-visibility",
+      "visibility": "private",
+      "enabled": false,
+      "purpose": "private automation platform repository; source ingestion is intentionally disabled"
     }
   ],
   "polling": {

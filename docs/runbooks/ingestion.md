@@ -29,8 +29,8 @@ The event log is written before the checkpoint. If a run is interrupted between 
 
 - First scan collects a bounded recent window (30 commits, pull requests, releases, and issues per repository).
 - Later commit scans walk newest commits until the prior high-water SHA is found, with a bounded page limit.
-- Pull requests, issues, and releases are polled using the last-seen update/publish timestamp with a five-minute overlap.
-- The overlap intentionally produces duplicate observations at the API boundary; deterministic event IDs suppress them.
+- Pull requests and issues are polled using the last-seen update timestamp with a five-minute overlap. Releases are scanned through a bounded recent page window every run because the Releases API is ordered by creation time, not reliably by update time; event revisions are deduplicated using updated_at.
+- The overlap intentionally produces duplicate observations at the API boundary; deterministic event IDs suppress them. The collector reports when a page limit was reached so truncated activity scans can be investigated.
 - A truncated commit scan is reported in the workflow output. Investigate if this becomes recurring; it means the configured page budget was exhausted before the previous SHA was found.
 
 ## Operational recovery

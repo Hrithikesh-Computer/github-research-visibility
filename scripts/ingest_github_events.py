@@ -309,12 +309,20 @@ class GitHubEventCollector:
 
     def _collect_updated_endpoint(self, repo, endpoint, event_type, cursor,
                                   normalizer, observed_at, issue_endpoint=False):
-        cutoff = overlap_since(cursor, self.overlap_seconds) if cursor else None
-        page_size = self.page_size if cutoff else self.bootstrap_limit
-        max_pages = self.max_pages if cutoff else 1
+        # Releases are ordered by creation time, not reliably by update time.
+        # Scan a bounded recent page window each run and deduplicate by updated_at.
+        if event_type == "release":
+            cutoff = None
+            page_size = self.page_size
+            max_pages = self.max_pages
+        else:
+            cutoff = overlap_since(cursor, self.overlap_seconds) if cursor else None
+            page_size = self.page_size if cutoff else self.bootstrap_limit
+            max_pages = self.max_pages if cutoff else 1
         events = []
         latest = cursor or ""
         stopped_on_old = False
+        scan_truncated = False
 
         for page in range(1, max_pages + 1):
             query = f"?per_page={page_size}&page={page}"
@@ -341,7 +349,7 @@ class GitHubEventCollector:
                 elif event_type == "issue":
                     version = item.get("updated_at") or item.get("created_at") or ""
                 else:
-                    version = item.get("published_at") or item.get("created_at") or ""
+                    version = item.get("updated_at") or item.get("published_at") or item.get("created_at") or ""
 
                 if cutoff and version and parse_time(version) and parse_time(version) < parse_time(cutoff):
                     stopped_on_old = True
@@ -354,8 +362,10 @@ class GitHubEventCollector:
 
             if stopped_on_old or len(items) < page_size:
                 break
+            if page == max_pages:
+                scan_truncated = True
 
-        return events, latest
+        return events, latest, scan_truncated
 
     def collect_repository(self, repo, previous_state):
         observed_at = isoformat(self.clock())
@@ -364,15 +374,15 @@ class GitHubEventCollector:
         commit_events, commit_state = self._collect_commits(
             repo, previous_state, observed_at
         )
-        pull_events, pull_cursor = self._collect_updated_endpoint(
+        pull_events, pull_cursor, pull_truncated = self._collect_updated_endpoint(
             repo, "pulls", "pull_request", cursors.get("pull_request"),
             normalize_pull_request, observed_at
         )
-        release_events, release_cursor = self._collect_updated_endpoint(
+        release_events, release_cursor, release_truncated = self._collect_updated_endpoint(
             repo, "releases", "release", cursors.get("release"),
             normalize_release, observed_at
         )
-        issue_events, issue_cursor = self._collect_updated_endpoint(
+        issue_events, issue_cursor, issue_truncated = self._collect_updated_endpoint(
             repo, "issues", "issue", cursors.get("issue"),
             normalize_issue, observed_at, issue_endpoint=True
         )
@@ -384,6 +394,11 @@ class GitHubEventCollector:
                 "pull_request": pull_cursor,
                 "release": release_cursor,
                 "issue": issue_cursor,
+            },
+            "activity_scan_truncated": {
+                "pull_request": pull_truncated,
+                "release": release_truncated,
+                "issue": issue_truncated,
             },
         }
         return commit_events + pull_events + release_events + issue_events, updated_state

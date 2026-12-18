@@ -158,6 +158,62 @@ class IngestionTests(unittest.TestCase):
         )
         self.assertNotEqual(first["event_id"], second["event_id"])
 
+    def test_release_revision_uses_updated_at_not_published_at(self):
+        common = {
+            "id": 42,
+            "published_at": "2026-11-01T09:00:00Z",
+            "created_at": "2026-11-01T09:00:00Z",
+            "html_url": "https://github.com/octocat/example/releases/1",
+            "tag_name": "v1.0.0",
+        }
+        first = INGEST.normalize_release(
+            self.repo, {**common, "updated_at": "2026-12-01T09:00:00Z"},
+            "2026-12-18T10:00:00Z"
+        )
+        edited = INGEST.normalize_release(
+            self.repo, {**common, "updated_at": "2026-12-18T09:00:00Z"},
+            "2026-12-18T10:00:00Z"
+        )
+        self.assertNotEqual(first["event_id"], edited["event_id"])
+
+    def test_release_reconciliation_scans_past_first_page_even_with_cursor(self):
+        pages = {
+            1: [{
+                "id": 42,
+                "published_at": "2026-11-01T09:00:00Z",
+                "created_at": "2026-11-01T09:00:00Z",
+                "updated_at": "2026-12-18T09:00:00Z",
+                "html_url": "https://github.com/octocat/example/releases/42",
+                "tag_name": "v1.0.0"
+            }],
+            2: [{
+                "id": 41,
+                "published_at": "2026-10-01T09:00:00Z",
+                "created_at": "2026-10-01T09:00:00Z",
+                "updated_at": "2026-12-17T09:00:00Z",
+                "html_url": "https://github.com/octocat/example/releases/41",
+                "tag_name": "v0.9.0"
+            }]
+        }
+        paths_seen = []
+
+        def api_get(repo, path):
+            paths_seen.append(path)
+            page = int(next(part.split("=", 1)[1] for part in path.split("?", 1)[1].split("&") if part.startswith("page=")))
+            return pages.get(page, [])
+
+        collector = INGEST.GitHubEventCollector(
+            api_get, clock=lambda: self.now, page_size=1, max_pages=2
+        )
+        events, cursor, truncated = collector._collect_updated_endpoint(
+            self.repo, "releases", "release", "2026-12-18T08:00:00Z",
+            INGEST.normalize_release, "2026-12-18T10:00:00Z"
+        )
+        self.assertEqual(len(events), 2)
+        self.assertEqual(cursor, "2026-12-18T09:00:00Z")
+        self.assertTrue(truncated)
+        self.assertEqual(len(paths_seen), 2)
+
     def test_pull_requests_are_not_misclassified_as_issues(self):
         self.fake.set("/issues?", [{
             "number": 7,
