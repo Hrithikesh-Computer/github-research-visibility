@@ -242,7 +242,8 @@ def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn
         board=make_storyboard(asset["title"],script,config["max_slides"]); directory=out/media_id; directory.mkdir(parents=True,exist_ok=True)
         transcript=script+"\\n\\nDisclosure: AI-generated voice.\\n"; atomic_write(directory/"transcript.txt",transcript.encode())
         atomic_write(directory/"storyboard.json",(json.dumps(board,indent=2)+"\\n").encode())
-        pcm=asyncio.run(audio_fn(script,api_key,config["model"],config["voice"],config["voice_instructions"]))
+        audio_result=audio_fn(script,api_key,config["model"],config["voice"],config["voice_instructions"])
+        pcm=asyncio.run(audio_result) if asyncio.iscoroutine(audio_result) else audio_result
         wav=directory/"narration.wav"; mp3=directory/"narration.mp3"; mp4=directory/"briefing.mp4"; vtt=directory/"subtitles.vtt"
         write_wav(wav,pcm); mp3_fn(wav,mp3)
         atomic_write(vtt,vtt_text(script,duration(wav)).encode())
