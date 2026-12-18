@@ -29,6 +29,7 @@ class ProductionReadinessTests(unittest.TestCase):
             "knowledge_map.json":{},
             "portfolio.json":{"visibility":{"allow_private_sources":False,"publish_directly":False}},
             "content.json":{"editorial_policy":{"private_sources_allowed":False,"direct_publish":False}},
+            "media.json":{"provider":"tts_ai","publishing":{"direct_publish":False,"social_scheduling":False,"media_review_required":True}},
         }
         for name,data in configs.items():
             path=root/"config"/name; path.parent.mkdir(parents=True,exist_ok=True); path.write_text(json.dumps(data))
