@@ -1,0 +1,67 @@
+name: Engineering evidence analysis
+
+on:
+  schedule:
+    - cron: "30 5 * * *" # 11:00 AM Asia/Kolkata; after repository ingestion
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engineering-evidence-analysis
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out platform code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Check out ingestion and analysis state
+        uses: actions/checkout@v4
+        with:
+          ref: ingestion-state
+          path: ingestion-state
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Validate source and run tests
+        run: |
+          python -m py_compile scripts/analyze_engineering_changes.py
+          python -m unittest discover -s tests -v
+
+      - name: Analyze unprocessed source events
+        env:
+          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
+          GITHUB_API_MAX_ATTEMPTS: "4"
+          GITHUB_API_TIMEOUT: "30"
+          INGESTION_STATE_DIR: ingestion-state/data/ingestion
+          ANALYSIS_MAX_EVENTS: "20"
+        run: python scripts/analyze_engineering_changes.py
+
+      - name: Persist evidence and change records
+        working-directory: ingestion-state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/ingestion/
+          if git diff --cached --quiet; then
+            echo "No new analysis records to persist."
+          else
+            git commit -m "Persist evidence and engineering change analysis"
+            git push origin HEAD:ingestion-state
+          fi

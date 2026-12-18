@@ -4,7 +4,7 @@
 
 1. GitHub Actions runs daily at 10:07 AM IST, or can be started manually.
 2. It discovers non-archived, non-fork public repositories for the configured owner.
-3. Public evidence collection reads repository metadata, languages, README context, up to three recent commits, changed paths, aggregate diff statistics, and available textual patch excerpts.
+3. Public evidence collection reads repository metadata, languages, README context, up to eight recent commits, changed paths, aggregate diff statistics, and available textual patch excerpts.
 4. It creates six PDFs: one master report and one platform-specific draft each for LinkedIn, X, Instagram, DEV/Hashnode, and Threads.
 5. It uploads the PDFs as the `daily-research-visibility-pdfs` artifact, retained for 30 days.
 6. It creates or updates the daily GitHub review issue with a per-platform manual approval checklist.

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/approval_record.schema.json",
+  "title": "ApprovalRecord",
+  "description": "Human decision bound to an exact content revision and evidence set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "asset_id", "asset_revision", "evidence_ids", "state", "created_at", "updated_at"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "asset_id": { "type": "string", "minLength": 1 },
+    "asset_revision": { "type": "string", "minLength": 1 },
+    "platform": { "type": "string" },
+    "evidence_ids": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "state": { "enum": ["draft", "in_review", "approved", "rejected", "revoked", "stale"] },
+    "reviewer": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "decision_notes": { "type": "string" }
+  }
+}

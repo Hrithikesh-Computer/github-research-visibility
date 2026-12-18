@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/evidence_record.schema.json",
+  "title": "EvidenceRecord",
+  "description": "A source-linked evidence item with an explicit verification state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "evidence_type", "source_url", "observed_at", "verification_status"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "evidence_type": { "enum": ["repository_metadata", "readme", "commit_message", "diff_excerpt", "pull_request", "issue", "test_result", "benchmark_result", "release", "author_confirmation", "other"] },
+    "source_url": { "type": "string", "format": "uri" },
+    "source_ref": { "type": "string" },
+    "observed_at": { "type": "string", "format": "date-time" },
+    "excerpt": { "type": "string" },
+    "content_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "verification_status": { "enum": ["observed", "verified", "author_confirmed", "inferred", "unknown"] },
+    "supports_claim_ids": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "collector_version": { "type": "string" }
+  }
+}

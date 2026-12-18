@@ -1,0 +1,22 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/decision_candidate.schema.json",
+  "title":"DecisionCandidate",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","candidate_id","project_id","change_id","repository","source_url","candidate_statement","candidate_basis","matched_signals","evidence_ids","open_questions","status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "candidate_id":{"type":"string","minLength":1},
+    "project_id":{"type":"string","minLength":1},
+    "change_id":{"type":"string","minLength":1},
+    "repository":{"type":"string","minLength":3},
+    "source_url":{"type":"string","format":"uri"},
+    "candidate_statement":{"type":"string","minLength":1},
+    "candidate_basis":{"enum":["architecture_category","explicit_decision_signal"]},
+    "matched_signals":{"type":"array","items":{"type":"string"}},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "open_questions":{"type":"array","items":{"type":"string"}},
+    "status":{"const":"needs_author_confirmation"}
+  }
+}

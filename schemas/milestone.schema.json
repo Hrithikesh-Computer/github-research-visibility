@@ -1,0 +1,21 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/milestone.schema.json",
+  "title":"EngineeringMilestone",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["schema_version","milestone_id","project_id","repository","milestone_type","title","occurred_at","time_basis","source_url","evidence_ids","status"],
+  "properties":{
+    "schema_version":{"const":1},
+    "milestone_id":{"type":"string","minLength":1},
+    "project_id":{"type":"string","minLength":1},
+    "repository":{"type":"string","minLength":3},
+    "milestone_type":{"enum":["engineering_change","release_observed","pull_request_merged"]},
+    "title":{"type":"string","minLength":1},
+    "occurred_at":{"type":"string","format":"date-time"},
+    "time_basis":{"enum":["source_event_time","source_author_time","observed_time","release_published_time","pull_request_merged_time"]},
+    "source_url":{"type":"string","format":"uri"},
+    "evidence_ids":{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true},
+    "status":{"const":"observed"}
+  }
+}
