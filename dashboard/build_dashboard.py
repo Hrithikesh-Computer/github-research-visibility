@@ -82,7 +82,18 @@ def build(registry,state,out,repo="Hrithikesh-Computer/github-research-visibilit
  if integrity_report and not isinstance(integrity_report,dict): raise RuntimeError("Invalid ingestion integrity report")
  if integrity_report.get("status") not in (None,"healthy","warning","failed"): raise RuntimeError("Invalid ingestion integrity status")
  integrity_report={k:v for k,v in integrity_report.items() if k in {"schema_version","generated_at","status","summary","backup","findings"}}
- integrity_report["findings"]=[{k:v for k,v in x.items() if k in {"severity","code","count","examples","age_hours","repository"}} for x in integrity_report.get("findings",[]) if x.get("severity") in ("error","warning")]
+ safe_integrity_codes = {
+  "invalid_event_id", "duplicate_event_ids", "event_outside_public_allowlist",
+  "checkpoint_outside_public_allowlist", "invalid_repository_checkpoint",
+  "invalid_evidence_reference_list", "missing_evidence_references",
+  "invalid_last_run_status", "stale_ingestion_run", "invalid_last_run_timestamp",
+  "missing_ingestion_run_report", "backup_verification_failed",
+ }
+ integrity_report["findings"]=[
+  {k:v for k,v in x.items() if k in {"severity","code","count","examples","age_hours","repository"}}
+  for x in integrity_report.get("findings",[])
+  if x.get("severity") in ("error","warning") and x.get("code") in safe_integrity_codes
+ ]
  ingestion_report=readj(state/"operations"/"last_ingestion_run.json",{}) or {}
  if ingestion_report and not isinstance(ingestion_report,dict): raise RuntimeError("Invalid ingestion run report")
  if ingestion_report.get("status") not in (None,"success","failed"): raise RuntimeError("Invalid ingestion run status")
