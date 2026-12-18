@@ -9,7 +9,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: living-portfolio-draft
+  # All workflows writing to the shared private state repository use one lock.
+  group: private-state-writes
   cancel-in-progress: false
 
 jobs:
