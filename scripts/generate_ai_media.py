@@ -140,7 +140,7 @@ def encode_mp3(wav_path, mp3_path):
     if not ffmpeg: raise RuntimeError("FFmpeg is required to encode MP3")
     run([ffmpeg,"-y","-i",str(wav_path),"-codec:a","libmp3lame","-qscale:a","3",str(mp3_path)])
 
-def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
+def tts_ai_audio(text, model, voice, language, speed=1.0, api_key="", instructions=""):
     """Generate speech with TTS.ai's hosted free-model API and poll the audio job."""
     import time
     import urllib.error
@@ -171,7 +171,8 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
     for part in (text[i:i + 450] for i in range(0, len(text), 450)):
         payload = json.dumps({
             "text": part, "model": model, "voice": voice,
-            "format": "mp3", "speed": float(speed), "language": language
+            "format": "mp3", "speed": float(speed), "language": language,
+            "instructions": instructions[:500] if instructions else ""
         }).encode("utf-8")
         job = json.loads(request("https://api.tts.ai/v1/tts/", payload).decode("utf-8"))
         job_id = job.get("uuid")
@@ -189,6 +190,9 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
             time.sleep(1.5)
         if not audio_url:
             raise RuntimeError("Timed out waiting for TTS.ai audio job")
+        parsed_audio_url = urllib.parse.urlparse(audio_url)
+        if parsed_audio_url.scheme != "https" or parsed_audio_url.hostname != "api.tts.ai":
+            raise RuntimeError("TTS.ai returned an unexpected audio download host")
         audio = request(audio_url, authenticate=False)
         converted = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
@@ -221,7 +225,7 @@ def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn
         if provider == "tts_ai":
             audio_fn=lambda script,_key,_model,_voice,_instructions: tts_ai_audio(
                 script, config["model"], config["voice"], config.get("language", "en"),
-                config.get("speed", 1.0), os.environ.get("TTS_AI_API_KEY", "")
+                config.get("speed", 1.0), os.environ.get("TTS_AI_API_KEY", ""), config.get("voice_instructions", "")
             )
         else:
             audio_fn=realtime_audio
