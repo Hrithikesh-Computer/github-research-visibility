@@ -60,6 +60,14 @@ jobs:
         run: |
           python -m py_compile scripts/run_pipeline.py
           python -m unittest discover -s tests -v
+      - name: Refresh source events before analysis
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
+          INGESTION_STATE_DIR: data/ingestion
+        run: |
+          python scripts/ingest_github_events.py --config config/repositories.json
       - name: Run evidence-to-dashboard pipeline
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
