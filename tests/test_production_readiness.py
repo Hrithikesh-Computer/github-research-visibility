@@ -75,7 +75,7 @@ class ProductionReadinessTests(unittest.TestCase):
             root=Path(tmp); self.fixture(root)
             state=root/"state"; state.mkdir()
             (state/"state.json").write_text(json.dumps({"schema_version":1,"repositories":{}}))
-            (state/"events.jsonl").write_text('{"event_id":"e1"}\\n')
+            (state/"events.jsonl").write_text('{"event_id":"e1"}\n')
             report=build_report(root,state_dir=state,environ={})
             check=next(x for x in report["checks"] if x["name"]=="persistent_state")
             self.assertEqual(check["status"],"pass")
