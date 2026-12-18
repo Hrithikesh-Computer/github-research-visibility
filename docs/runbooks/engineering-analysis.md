@@ -41,4 +41,4 @@ python -m unittest discover -s tests -v
 python scripts/analyze_engineering_changes.py --config config/repositories.json --state-dir data/ingestion
 \`\`\`
 
-The scheduled workflow runs at 11:00 AM IST after the 10:17 AM ingestion workflow. It checks out application code from \`main\` and reads/writes the separate \`ingestion-state\` branch.
+The scheduled workflow runs at 11:00 AM IST after the 10:17 AM ingestion workflow. It processes at most 20 unprocessed events per run to keep unauthenticated GitHub API traffic bounded. Configure the dedicated least-privilege GITHUB_REPOSITORY_READ_TOKEN secret before increasing this budget. It checks out application code from \`main\` and reads/writes the separate \`ingestion-state\` branch.

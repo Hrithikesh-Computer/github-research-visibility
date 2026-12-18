@@ -365,7 +365,7 @@ def make_api_get(read_token=None):
     return api_get
 
 
-def run_analysis(config_path, state_dir, api_get=None):
+def run_analysis(config_path, state_dir, api_get=None, max_events=20):
     repositories = load_registry(config_path)
     if not repositories:
         raise RuntimeError("No enabled repositories are configured")
@@ -384,6 +384,7 @@ def run_analysis(config_path, state_dir, api_get=None):
     new_changes = []
     new_processed = []
     skipped_unconfigured = 0
+    remaining_budget = max(1, int(max_events))
 
     for event in events:
         event_id = event.get("event_id")
@@ -393,7 +394,10 @@ def run_analysis(config_path, state_dir, api_get=None):
         if repo is None:
             skipped_unconfigured += 1
             continue
+        if remaining_budget <= 0:
+            continue
         evidence, change = analyze_event(event, repo, api_get)
+        remaining_budget -= 1
         new_evidence.extend(evidence)
         if change:
             new_changes.append(change)
@@ -412,6 +416,8 @@ def run_analysis(config_path, state_dir, api_get=None):
         "schema_version": 1,
         "events_available": len(events),
         "events_processed": processed_written,
+        "events_pending": max(0, len(events) - len(existing_processed) - processed_written - skipped_unconfigured),
+        "max_events_per_run": max_events,
         "events_skipped_unconfigured": skipped_unconfigured,
         "evidence_records_written": evidence_written,
         "engineering_changes_written": changes_written,
@@ -428,8 +434,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="config/repositories.json")
     parser.add_argument("--state-dir", default=os.environ.get("INGESTION_STATE_DIR", "data/ingestion"))
+    parser.add_argument("--max-events", type=int, default=int(os.environ.get("ANALYSIS_MAX_EVENTS", "20")))
     args = parser.parse_args()
-    print(json.dumps(run_analysis(args.config, args.state_dir), indent=2, sort_keys=True))
+    print(json.dumps(run_analysis(args.config, args.state_dir, max_events=args.max_events), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

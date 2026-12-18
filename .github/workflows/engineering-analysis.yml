@@ -50,6 +50,7 @@ jobs:
           GITHUB_API_MAX_ATTEMPTS: "4"
           GITHUB_API_TIMEOUT: "30"
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
+          ANALYSIS_MAX_EVENTS: "20"
         run: python scripts/analyze_engineering_changes.py
 
       - name: Persist evidence and change records

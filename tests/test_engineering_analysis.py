@@ -134,6 +134,32 @@ class EngineeringAnalysisTests(unittest.TestCase):
         self.assertEqual(len(processed), 1)
         self.assertEqual(changes[0]["evidence_ids"], [evidence[0]["id"]])
 
+    def test_analysis_batch_limit_leaves_remaining_events_pending(self):
+        second = {
+            **self.event,
+            "event_id": "commit:" + "b" * 64,
+            "source_id": "bbbbbb1234567890",
+            "source_version": "bbbbbb1234567890",
+            "source_url": "https://github.com/octocat/example/commit/bbbbbbb1234567890",
+        }
+        config = {"schema_version": 1, "repositories": [self.repo]}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config_path = root / "repositories.json"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            state = root / "ingestion"
+            state.mkdir()
+            (state / "events.jsonl").write_text(
+                json.dumps(self.event) + "\n" + json.dumps(second) + "\n",
+                encoding="utf-8"
+            )
+            fake = FakeApi({"/commits/": {"files": []}})
+            summary = ANALYSIS.run_analysis(config_path, state, api_get=fake.get, max_events=1)
+            pending = ANALYSIS.read_jsonl(state / "processed_events.jsonl")
+        self.assertEqual(summary["events_processed"], 1)
+        self.assertEqual(summary["events_pending"], 1)
+        self.assertEqual(len(pending), 1)
+
     def test_event_and_file_evidence_have_stable_ids(self):
         one = ANALYSIS.event_evidence(self.event)
         two = ANALYSIS.event_evidence(self.event)

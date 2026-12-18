@@ -60,7 +60,10 @@ def api_headers_for_repo(repo, read_token=None):
                 "GITHUB_REPOSITORY_READ_TOKEN is not configured."
             )
         headers["Authorization"] = f"Bearer {read_token}"
-    elif visibility != "public":
+    elif visibility == "public":
+        if read_token:
+            headers["Authorization"] = f"Bearer {read_token}"
+    else:
         raise ValueError(f"Unsupported repository visibility: {visibility}")
     return headers
 
