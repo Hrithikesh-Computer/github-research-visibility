@@ -24,8 +24,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - name: Install PDF dependency
-        run: python -m pip install --disable-pip-version-check reportlab
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Verify repository token access
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,6 +41,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_OWNER: Hrithikesh-Computer
+          GITHUB_API_MAX_ATTEMPTS: "4"
+          GITHUB_API_TIMEOUT: "30"
         run: python scripts/generate_daily_pdfs.py
       - name: Upload daily PDFs
         uses: actions/upload-artifact@v4

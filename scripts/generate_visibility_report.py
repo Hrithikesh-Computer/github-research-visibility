@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Collect public GitHub evidence; use the Actions token only for the private review issue."""
-import base64, datetime as dt, json, os, re, urllib.error, urllib.parse, urllib.request
+import base64, datetime as dt, email.utils, json, os, re, socket, sys, time, urllib.error, urllib.parse, urllib.request
 
 TOKEN=os.environ.get("GITHUB_TOKEN","")
 CENTRAL=os.environ.get("GITHUB_REPOSITORY","local/test")
@@ -9,17 +9,66 @@ API="https://api.github.com"
 BASE_HEADERS={"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"github-research-visibility"}
 AUTH_HEADERS={**BASE_HEADERS,"Authorization":f"Bearer {TOKEN}"}
 
-def request(path,headers,method="GET",payload=None):
-    data=json.dumps(payload).encode() if payload is not None else None
-    req=urllib.request.Request(API+path,data=data,headers=headers,method=method)
-    try:
-        with urllib.request.urlopen(req,timeout=30) as response:
-            raw=response.read()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as exc:
-        if exc.code==404: return None
-        raise RuntimeError(f"GitHub API {exc.code} for {path}: {exc.read().decode('utf-8','replace')}") from exc
+def _retry_delay(headers, attempt):
+    """Return a bounded Retry-After/rate-limit delay or exponential backoff."""
+    headers = headers or {}
+    retry_after = headers.get("Retry-After")
+    if retry_after:
+        try:
+            return min(60.0, max(0.0, float(retry_after)))
+        except (TypeError, ValueError):
+            try:
+                retry_at = email.utils.parsedate_to_datetime(retry_after)
+                delay = (retry_at - dt.datetime.now(retry_at.tzinfo)).total_seconds()
+                return min(60.0, max(0.0, delay))
+            except (TypeError, ValueError, OverflowError):
+                pass
+    if headers.get("X-RateLimit-Remaining") == "0":
+        try:
+            delay = float(headers.get("X-RateLimit-Reset")) - time.time()
+            return min(60.0, max(0.0, delay))
+        except (TypeError, ValueError):
+            pass
+    return min(float(2 ** attempt), 8.0)
 
+
+def _is_retryable_http_error(exc):
+    status = getattr(exc, "code", None)
+    headers = getattr(exc, "headers", None) or {}
+    if status == 403:
+        return bool(headers.get("Retry-After")) or headers.get("X-RateLimit-Remaining") == "0"
+    return status in (408, 425, 429, 500, 502, 503, 504)
+
+
+def request(path,headers,method="GET",payload=None):
+    """Call GitHub with bounded retries for transient failures; never retry 404s."""
+    data = json.dumps(payload).encode() if payload is not None else None
+    attempts = max(1, int(os.environ.get("GITHUB_API_MAX_ATTEMPTS", "4")))
+    timeout = max(1.0, float(os.environ.get("GITHUB_API_TIMEOUT", "30")))
+    for attempt in range(attempts):
+        req = urllib.request.Request(API + path, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                raw = response.read()
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            if _is_retryable_http_error(exc) and attempt < attempts - 1:
+                delay = _retry_delay(exc.headers, attempt)
+                print(f"Transient GitHub API HTTP {exc.code} for {path}; retrying in {delay:.1f}s.", file=sys.stderr)
+                time.sleep(delay)
+                continue
+            detail = exc.read().decode("utf-8", "replace")
+            raise RuntimeError(f"GitHub API {exc.code} for {path}: {detail}") from exc
+        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as exc:
+            if attempt < attempts - 1:
+                delay = min(float(2 ** attempt), 8.0)
+                print(f"Transient GitHub API transport error for {path}; retrying in {delay:.1f}s.", file=sys.stderr)
+                time.sleep(delay)
+                continue
+            raise RuntimeError(f"GitHub API transport failure for {path} after {attempts} attempts: {exc}") from exc
+    raise RuntimeError(f"GitHub API request failed after {attempts} attempts: {path}")
 def public_api(path):
     return request(path,BASE_HEADERS)
 

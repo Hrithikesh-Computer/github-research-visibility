@@ -20,7 +20,7 @@ The daily workflow runs at **10:07 AM India Standard Time** (04:37 UTC). Run it 
 
 ## Research coverage and limitations
 
-The scan dynamically discovers public repositories for the configured owner, excluding archived repositories and forks. It reads descriptions, language metadata, README context, up to three recent commits, changed paths, aggregate diff statistics, and available textual diff excerpts. Public repository reads are unauthenticated; the Actions token is reserved for writing the review issue in this central repository. GitHub may omit patches for large or binary files. It does not execute code or tests, run benchmarks, perform an independent code/security audit, or establish production impact. Drafts are editorial starting points and require author verification.
+The scan dynamically discovers public repositories for the configured owner, excluding archived repositories and forks. It reads descriptions, language metadata, README context, up to eight recent commits, changed paths, aggregate diff statistics, and available textual diff excerpts. Public repository reads are unauthenticated; the Actions token is reserved for writing the review issue in this central repository. GitHub may omit patches for large or binary files. It does not execute code or tests, run benchmarks, perform an independent code/security audit, or establish production impact. Drafts are editorial starting points and require author verification.
 
 ## Posting-time experiments (IST)
 
@@ -38,6 +38,7 @@ These are broad benchmark-based hypotheses, not account-specific facts. Test for
 - GitHub REST API for public repository evidence.
 - Python and ReportLab for PDF generation.
 - GitHub Actions artifacts for downloadable reports.
+- A pinned ReportLab dependency and pull-request CI for syntax and unit tests.
 - Native social analytics for account-level timing and performance.
 
 No paid scheduler or social account integration is required for this manual-publishing workflow.
@@ -46,4 +47,4 @@ No paid scheduler or social account integration is required for this manual-publ
 
 **This workflow only generates PDFs and a GitHub review issue. It does not publish, schedule, or connect social accounts.** No social credentials are used. Review source links, technical claims, and confidentiality before manually posting.
 
-See PUBLISHING_RUNBOOK.md for the operating process and measurement guidance.
+See ROADMAP.md and docs/ for the platform architecture. See PUBLISHING_RUNBOOK.md for the operating process and measurement guidance.
