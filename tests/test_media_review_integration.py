@@ -38,4 +38,30 @@ class MediaReviewIntegrationTests(unittest.TestCase):
             self.assertEqual((root/"state/media"/row["files"]["audio_mp3"]).read_bytes(),b"audio")
             self.assertEqual((root/"state/media"/row["files"]["video_mp4"]).read_bytes(),b"video")
 
+    def test_missing_source_content_blocks_media(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            self.write(root/"content/content_assets.jsonl",[])
+            self.write(root/"media/media_manifest.jsonl",[{"media_id":"m","source_content_asset_id":"missing","source_content_revision":"r1","evidence_ids":["e1"]}])
+            self.write(root/"media/media_approvals.jsonl",[{"media_id":"m","state":"approved"}])
+            result=audit_media(root)[0]
+            self.assertEqual(result["effective_review_state"],"stale")
+            self.assertIn("source_content_missing",result["stale_reasons"])
+
+    def test_symlinked_generated_media_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); generated=root/"generated"; outside=root/"outside.mp3"
+            generated.mkdir(); outside.write_bytes(b"outside")
+            (generated/"linked.mp3").symlink_to(outside)
+            self.write(root/"state/media/media_manifest.jsonl",[{"media_id":"media-id","files":{"audio_mp3":"linked.mp3"}}])
+            with self.assertRaisesRegex(ValueError,"Symlink"):
+                sync_media_files(root/"state",generated)
+
+    def test_manifest_path_traversal_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); generated=root/"generated"; generated.mkdir()
+            self.write(root/"state/media/media_manifest.jsonl",[{"media_id":"media-id","files":{"audio_mp3":"../outside.mp3"}}])
+            with self.assertRaisesRegex(ValueError,"Unsafe generated media path"):
+                sync_media_files(root/"state",generated)
+
 if __name__=="__main__": unittest.main()
