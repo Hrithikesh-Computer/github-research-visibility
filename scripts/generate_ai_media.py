@@ -133,7 +133,7 @@ def render_video(board,wav,dest,config,tmp):
         filters=[f"drawbox=x=100:y=100:w=1720:h=880:color={video['panel']}@1:t=fill",f"drawbox=x=100:y=100:w=16:h=880:color={video['accent']}@1:t=fill",f"drawtext=fontfile={filter_path(video['font_bold_file'])}:textfile={filter_path(title)}:expansion=none:fontcolor=white:fontsize=58:x=170:y=190",f"drawtext=fontfile={filter_path(video['font_file'])}:textfile={filter_path(body)}:expansion=none:fontcolor=0xD7E1EE:fontsize=34:x=170:y=390",f"drawtext=fontfile={filter_path(video['font_file'])}:textfile={filter_path(footer)}:expansion=none:fontcolor={video['accent']}:fontsize=20:x=170:y=900"]
         run([ffmpeg,"-y","-f","lavfi","-i",f"color=c={video['background']}:s={video['width']}x{video['height']}:r={video['fps']}:d={span:.3f}","-vf",",".join(filters),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p",str(clip)])
         clips.append(clip)
-    concat=Path(tmp)/"concat.txt"; concat.write_text("".join("file '"+str(p)+"'\\n" for p in clips),encoding="utf-8")
+    concat=Path(tmp)/"concat.txt"; concat.write_text("".join("file '"+p.as_posix()+"'\\n" for p in clips),encoding="utf-8")
     run([ffmpeg,"-y","-f","concat","-safe","0","-i",str(concat),"-i",str(wav),"-c:v","copy","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",str(dest)])
 def encode_mp3(wav_path, mp3_path):
     ffmpeg=shutil.which("ffmpeg")
@@ -221,7 +221,8 @@ def build(config_path,state_dir,output_dir,api_key="",generated_at=None,audio_fn
     state=Path(state_dir); out=Path(output_dir); content=state/"content"; assets=select_approved(state,config)
     media=state/"media"; media.mkdir(parents=True,exist_ok=True); manifest_path=media/"media_manifest.jsonl"; approvals_path=media/"media_approvals.jsonl"
     old_manifest=read_jsonl(manifest_path); old_approvals=read_jsonl(approvals_path); old_by_source={x["source_content_asset_id"]:x for x in old_manifest}; approvals_by_id={x["media_id"]:x for x in old_approvals}
-    out.mkdir(parents=True,exist_ok=True)\n    if audio_fn is None:
+    out.mkdir(parents=True,exist_ok=True)
+    if audio_fn is None:
         if provider == "tts_ai":
             audio_fn=lambda script,_key,_model,_voice,_instructions: tts_ai_audio(
                 script, config["model"], config["voice"], config.get("language", "en"),
