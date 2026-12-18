@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/github_event.schema.json",
+  "title": "GitHubIngestionEvent",
+  "description": "Normalized, source-linked repository observation. Source summary text is untrusted data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "event_id", "event_type", "repository", "source_id",
+    "source_version", "source_url", "occurred_at", "observed_at", "title",
+    "summary", "author_login", "attributes"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "event_id": { "type": "string", "minLength": 10 },
+    "event_type": { "enum": ["commit", "pull_request", "release", "issue"] },
+    "repository": { "type": "string", "minLength": 3 },
+    "source_id": { "type": "string", "minLength": 1 },
+    "source_version": { "type": "string" },
+    "source_url": { "type": "string" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "observed_at": { "type": "string", "format": "date-time" },
+    "title": { "type": "string", "maxLength": 300 },
+    "summary": { "type": "string", "maxLength": 1200 },
+    "author_login": { "type": "string" },
+    "attributes": { "type": "object", "additionalProperties": true }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "owner": "Hrithikesh-Computer",
+  "scope": "personal",
+  "repositories": [
+    {
+      "full_name": "Hrithikesh-Computer/production-agentic-ai",
+      "visibility": "public",
+      "enabled": true,
+      "purpose": "agentic AI systems engineering"
+    },
+    {
+      "full_name": "Hrithikesh-Computer/llm-api-resilience",
+      "visibility": "public",
+      "enabled": true,
+      "purpose": "LLM infrastructure and resilience"
+    },
+    {
+      "full_name": "Hrithikesh-Computer/hard-problems-polya",
+      "visibility": "public",
+      "enabled": true,
+      "purpose": "structured problem-solving research"
+    },
+    {
+      "full_name": "Hrithikesh-Computer/median-two-sorted-arrays-polya",
+      "visibility": "public",
+      "enabled": true,
+      "purpose": "algorithms and correctness"
+    },
+    {
+      "full_name": "Hrithikesh-Computer/Hrithikesh-Computer",
+      "visibility": "public",
+      "enabled": true,
+      "purpose": "public GitHub profile"
+    }
+  ],
+  "polling": {
+    "bootstrap_limit": 30,
+    "page_size": 100,
+    "max_pages": 10,
+    "overlap_seconds": 300
+  },
+  "private_repository_ingestion": {
+    "enabled": false,
+    "read_token_environment_variable": "GITHUB_REPOSITORY_READ_TOKEN",
+    "require_explicit_allowlist": true
+  }
+}

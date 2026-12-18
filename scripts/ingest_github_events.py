@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""Poll configured GitHub repositories and persist deduplicated change events.
+
+This is a polling reconciler, not a webhook receiver. Repository data is treated
+as untrusted source material and is kept separate from AI-generated analysis.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import urllib.parse
+from pathlib import Path
+
+import generate_visibility_report as github
+
+EVENT_TYPES = ("commit", "pull_request", "release", "issue")
+
+
+def utc_now():
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+
+def isoformat(value):
+    if isinstance(value, str):
+        return value
+    return value.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def parse_time(value):
+    if not value:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.astimezone(dt.timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def overlap_since(value, seconds):
+    parsed = parse_time(value)
+    if parsed is None:
+        return None
+    return isoformat(parsed - dt.timedelta(seconds=seconds))
+
+
+def api_headers_for_repo(repo, read_token=None):
+    """Public reads stay anonymous; private reads require a dedicated read token."""
+    headers = dict(github.BASE_HEADERS)
+    visibility = repo.get("visibility", "public")
+    if visibility == "private":
+        if not read_token:
+            raise RuntimeError(
+                f"Private repository {repo['full_name']} is enabled but "
+                "GITHUB_REPOSITORY_READ_TOKEN is not configured."
+            )
+        headers["Authorization"] = f"Bearer {read_token}"
+    elif visibility != "public":
+        raise ValueError(f"Unsupported repository visibility: {visibility}")
+    return headers
+
+
+def make_api_get(read_token=None):
+    def api_get(repo, path):
+        headers = api_headers_for_repo(repo, read_token)
+        return github.request(path, headers)
+    return api_get
+
+
+def event_identifier(event_type, repository, source_id, source_version):
+    seed = "|".join((event_type, repository, str(source_id), str(source_version or "")))
+    digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    return f"{event_type}:{digest}"
+
+
+def excerpt(value, limit=1200):
+    value = (value or "").strip()
+    return value[:limit]
+
+
+def _event(repo, event_type, source_id, source_version, occurred_at,
+           source_url, title="", summary="", author_login=None, attributes=None,
+           observed_at=None):
+    observed_at = observed_at or isoformat(utc_now())
+    return {
+        "schema_version": 1,
+        "event_id": event_identifier(event_type, repo["full_name"], source_id, source_version),
+        "event_type": event_type,
+        "repository": repo["full_name"],
+        "source_id": str(source_id),
+        "source_version": str(source_version or ""),
+        "source_url": source_url or "",
+        "occurred_at": occurred_at or observed_at,
+        "observed_at": observed_at,
+        "title": excerpt(title, 300),
+        "summary": excerpt(summary),
+        "author_login": author_login or "",
+        "attributes": attributes or {},
+    }
+
+
+def normalize_commit(repo, item, observed_at):
+    commit = item.get("commit") or {}
+    author = commit.get("author") or {}
+    committer = commit.get("committer") or {}
+    message = (commit.get("message") or "Commit").splitlines()[0]
+    sha = item.get("sha") or ""
+    return _event(
+        repo, "commit", sha, sha,
+        author.get("date") or committer.get("date") or observed_at,
+        item.get("html_url") or item.get("url"),
+        title=message,
+        summary=message,
+        author_login=(item.get("author") or {}).get("login"),
+        attributes={"commit_sha": sha},
+        observed_at=observed_at,
+    )
+
+
+def normalize_pull_request(repo, item, observed_at):
+    number = item.get("number")
+    updated = item.get("updated_at") or item.get("created_at") or observed_at
+    labels = [x.get("name", "") for x in item.get("labels") or [] if x.get("name")]
+    return _event(
+        repo, "pull_request", number, updated,
+        item.get("created_at") or updated,
+        item.get("html_url"),
+        title=item.get("title"),
+        summary=item.get("body"),
+        author_login=(item.get("user") or {}).get("login"),
+        attributes={
+            "state": item.get("state", ""),
+            "draft": bool(item.get("draft", False)),
+            "merged_at": item.get("merged_at") or "",
+            "base_ref": (item.get("base") or {}).get("ref", ""),
+            "head_ref": (item.get("head") or {}).get("ref", ""),
+            "head_sha": (item.get("head") or {}).get("sha", ""),
+            "labels": labels,
+        },
+        observed_at=observed_at,
+    )
+
+
+def normalize_release(repo, item, observed_at):
+    release_id = item.get("id")
+    published = item.get("published_at") or item.get("created_at") or observed_at
+    return _event(
+        repo, "release", release_id, published, published,
+        item.get("html_url"),
+        title=item.get("name") or item.get("tag_name"),
+        summary=item.get("body"),
+        author_login=(item.get("author") or {}).get("login"),
+        attributes={
+            "tag_name": item.get("tag_name", ""),
+            "draft": bool(item.get("draft", False)),
+            "prerelease": bool(item.get("prerelease", False)),
+        },
+        observed_at=observed_at,
+    )
+
+
+def normalize_issue(repo, item, observed_at):
+    number = item.get("number")
+    updated = item.get("updated_at") or item.get("created_at") or observed_at
+    labels = [x.get("name", "") for x in item.get("labels") or [] if x.get("name")]
+    return _event(
+        repo, "issue", number, updated,
+        item.get("created_at") or updated,
+        item.get("html_url"),
+        title=item.get("title"),
+        summary=item.get("body"),
+        author_login=(item.get("user") or {}).get("login"),
+        attributes={
+            "state": item.get("state", ""),
+            "state_reason": item.get("state_reason") or "",
+            "labels": labels,
+        },
+        observed_at=observed_at,
+    )
+
+
+class GitHubEventCollector:
+    def __init__(self, api_get, clock=utc_now, page_size=100, max_pages=10,
+                 bootstrap_limit=30, overlap_seconds=300):
+        self.api_get = api_get
+        self.clock = clock
+        self.page_size = page_size
+        self.max_pages = max_pages
+        self.bootstrap_limit = bootstrap_limit
+        self.overlap_seconds = overlap_seconds
+
+    def _get_list(self, repo, path):
+        result = self.api_get(repo, path)
+        if result is None:
+            return []
+        if not isinstance(result, list):
+            raise RuntimeError(f"Expected a list response for {path}")
+        return result
+
+    def _collect_commits(self, repo, previous_sha, observed_at):
+        events = []
+        latest_sha = previous_sha or ""
+        found_checkpoint = False
+        truncated = False
+        page_size = self.page_size if previous_sha else self.bootstrap_limit
+        pages = self.max_pages if previous_sha else 1
+
+        for page in range(1, pages + 1):
+            path = (
+                f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/commits"
+                f"?per_page={page_size}&page={page}"
+            )
+            items = self._get_list(repo, path)
+            if not items:
+                break
+            if page == 1 and items[0].get("sha"):
+                latest_sha = items[0]["sha"]
+
+            for item in items:
+                sha = item.get("sha")
+                if previous_sha and sha == previous_sha:
+                    found_checkpoint = True
+                    break
+                if sha:
+                    events.append(normalize_commit(repo, item, observed_at))
+
+            if found_checkpoint or len(items) < page_size:
+                break
+            if not previous_sha:
+                break
+            if page == pages:
+                truncated = True
+
+        return events, latest_sha, truncated
+
+    def _collect_updated_endpoint(self, repo, endpoint, event_type, cursor,
+                                  normalizer, observed_at, issue_endpoint=False):
+        cutoff = overlap_since(cursor, self.overlap_seconds) if cursor else None
+        page_size = self.page_size if cutoff else self.bootstrap_limit
+        max_pages = self.max_pages if cutoff else 1
+        events = []
+        latest = cursor or ""
+        stopped_on_old = False
+
+        for page in range(1, max_pages + 1):
+            query = f"?per_page={page_size}&page={page}"
+            if event_type == "pull_request":
+                query += "&state=all&sort=updated&direction=desc"
+            elif event_type == "issue":
+                query += "&state=all&sort=updated&direction=desc"
+                if cutoff:
+                    query += "&since=" + urllib.parse.quote(cutoff, safe=":")
+            elif event_type == "release":
+                pass
+
+            path = f"/repos/{urllib.parse.quote(repo['full_name'], safe='/')}/{endpoint}{query}"
+            items = self._get_list(repo, path)
+            if not items:
+                break
+
+            for item in items:
+                if issue_endpoint and item.get("pull_request"):
+                    continue
+
+                if event_type == "pull_request":
+                    version = item.get("updated_at") or item.get("created_at") or ""
+                elif event_type == "issue":
+                    version = item.get("updated_at") or item.get("created_at") or ""
+                else:
+                    version = item.get("published_at") or item.get("created_at") or ""
+
+                if cutoff and version and parse_time(version) and parse_time(version) < parse_time(cutoff):
+                    stopped_on_old = True
+                    break
+
+                if version and (not latest or (parse_time(version) or dt.datetime.min.replace(tzinfo=dt.timezone.utc)) > (parse_time(latest) or dt.datetime.min.replace(tzinfo=dt.timezone.utc))):
+                    latest = version
+
+                events.append(normalizer(repo, item, observed_at))
+
+            if stopped_on_old or len(items) < page_size:
+                break
+
+        return events, latest
+
+    def collect_repository(self, repo, previous_state):
+        observed_at = isoformat(self.clock())
+        cursors = previous_state.get("cursors") or {}
+
+        commit_events, latest_sha, commit_scan_truncated = self._collect_commits(
+            repo, previous_state.get("last_seen_commit_sha"), observed_at
+        )
+        pull_events, pull_cursor = self._collect_updated_endpoint(
+            repo, "pulls", "pull_request", cursors.get("pull_request"),
+            normalize_pull_request, observed_at
+        )
+        release_events, release_cursor = self._collect_updated_endpoint(
+            repo, "releases", "release", cursors.get("release"),
+            normalize_release, observed_at
+        )
+        issue_events, issue_cursor = self._collect_updated_endpoint(
+            repo, "issues", "issue", cursors.get("issue"),
+            normalize_issue, observed_at, issue_endpoint=True
+        )
+
+        updated_state = {
+            "last_successful_poll_at": observed_at,
+            "last_seen_commit_sha": latest_sha,
+            "commit_scan_truncated": commit_scan_truncated,
+            "cursors": {
+                "pull_request": pull_cursor,
+                "release": release_cursor,
+                "issue": issue_cursor,
+            },
+        }
+        return commit_events + pull_events + release_events + issue_events, updated_state
+
+
+def load_state(state_dir):
+    path = Path(state_dir) / "state.json"
+    if not path.exists():
+        return {"schema_version": 1, "repositories": {}}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if state.get("schema_version") != 1 or not isinstance(state.get("repositories"), dict):
+        raise RuntimeError(f"Unsupported or malformed ingestion state: {path}")
+    return state
+
+
+def load_event_ids(events_path):
+    ids = set()
+    if not events_path.exists():
+        return ids
+    with events_path.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError(f"Malformed event JSON at {events_path}:{line_number}") from exc
+            event_id = event.get("event_id")
+            if not event_id:
+                raise RuntimeError(f"Missing event_id at {events_path}:{line_number}")
+            ids.add(event_id)
+    return ids
+
+
+def atomic_write_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(value, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        os.replace(temp_name, path)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
+
+
+def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
+    config = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    if config.get("schema_version") != 1:
+        raise RuntimeError("Unsupported repository registry schema_version")
+    repositories = [r for r in config.get("repositories", []) if r.get("enabled", True)]
+    if not repositories:
+        raise RuntimeError("No enabled repositories are configured")
+
+    state_dir = Path(state_dir)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    events_path = state_dir / "events.jsonl"
+    state = load_state(state_dir)
+    known_ids = load_event_ids(events_path)
+    collector = GitHubEventCollector(
+        api_get or make_api_get(os.environ.get("GITHUB_REPOSITORY_READ_TOKEN")),
+        clock=clock,
+        page_size=int(config.get("polling", {}).get("page_size", 100)),
+        max_pages=int(config.get("polling", {}).get("max_pages", 10)),
+        bootstrap_limit=int(config.get("polling", {}).get("bootstrap_limit", 30)),
+        overlap_seconds=int(config.get("polling", {}).get("overlap_seconds", 300)),
+    )
+
+    new_events = []
+    for repo in repositories:
+        if repo.get("visibility", "public") == "private" and not os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"):
+            raise RuntimeError(
+                f"Private repository {repo['full_name']} is enabled but "
+                "GITHUB_REPOSITORY_READ_TOKEN is not configured."
+            )
+        previous = state["repositories"].get(repo["full_name"], {})
+        events, updated_repo_state = collector.collect_repository(repo, previous)
+        for event in events:
+            if event["event_id"] not in known_ids:
+                known_ids.add(event["event_id"])
+                new_events.append(event)
+        updated_repo_state["visibility"] = repo.get("visibility", "public")
+        state["repositories"][repo["full_name"]] = updated_repo_state
+
+    if new_events:
+        with events_path.open("a", encoding="utf-8") as handle:
+            for event in new_events:
+                handle.write(json.dumps(event, sort_keys=True) + "\n")
+
+    state["updated_at"] = isoformat(clock())
+    atomic_write_json(state_dir / "state.json", state)
+
+    counts = {name: 0 for name in EVENT_TYPES}
+    for event in new_events:
+        counts[event["event_type"]] += 1
+
+    return {
+        "repositories_scanned": len(repositories),
+        "new_events": len(new_events),
+        "event_counts": counts,
+        "commit_scan_truncated": [
+            name for name, value in state["repositories"].items()
+            if value.get("commit_scan_truncated")
+        ],
+        "events_path": str(events_path),
+        "state_path": str(state_dir / "state.json"),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default="config/repositories.json")
+    parser.add_argument(
+        "--state-dir",
+        default=os.environ.get("INGESTION_STATE_DIR", "data/ingestion"),
+    )
+    args = parser.parse_args()
+    result = run_ingestion(args.config, args.state_dir)
+    print(json.dumps(result, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
