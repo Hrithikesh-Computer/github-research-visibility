@@ -121,6 +121,8 @@ def render_video(board,wav,dest,config,tmp):
     video=config["video"]
     for key in ("font_file","font_bold_file"):
         if not Path(video[key]).exists(): raise RuntimeError("Missing font: "+video[key])
+    def filter_path(value):
+        return str(value).replace("\\", "/").replace(":", "\\:")
     total_duration=duration(wav); slides=board["slides"]; weights=[max(1,x["word_count"]) for x in slides]; total=sum(weights); clips=[]
     for i,slide in enumerate(slides):
         span=total_duration*weights[i]/total
@@ -128,7 +130,7 @@ def render_video(board,wav,dest,config,tmp):
         title.write_text(textwrap.fill(slide["heading"],38),encoding="utf-8"); body.write_text(textwrap.fill(slide["narration"],54),encoding="utf-8")
         footer.write_text("AI-GENERATED VOICE | SOURCE-LINKED ENGINEERING BRIEFING",encoding="utf-8")
         clip=Path(tmp)/f"slide-{i}.mp4"
-        filters=[f"drawbox=x=100:y=100:w=1720:h=880:color={video['panel']}@1:t=fill",f"drawbox=x=100:y=100:w=16:h=880:color={video['accent']}@1:t=fill",f"drawtext=fontfile={video['font_bold_file']}:textfile={title}:expansion=none:fontcolor=white:fontsize=58:x=170:y=190",f"drawtext=fontfile={video['font_file']}:textfile={body}:expansion=none:fontcolor=0xD7E1EE:fontsize=34:x=170:y=390",f"drawtext=fontfile={video['font_file']}:textfile={footer}:expansion=none:fontcolor={video['accent']}:fontsize=20:x=170:y=900"]
+        filters=[f"drawbox=x=100:y=100:w=1720:h=880:color={video['panel']}@1:t=fill",f"drawbox=x=100:y=100:w=16:h=880:color={video['accent']}@1:t=fill",f"drawtext=fontfile={filter_path(video['font_bold_file'])}:textfile={filter_path(title)}:expansion=none:fontcolor=white:fontsize=58:x=170:y=190",f"drawtext=fontfile={filter_path(video['font_file'])}:textfile={filter_path(body)}:expansion=none:fontcolor=0xD7E1EE:fontsize=34:x=170:y=390",f"drawtext=fontfile={filter_path(video['font_file'])}:textfile={filter_path(footer)}:expansion=none:fontcolor={video['accent']}:fontsize=20:x=170:y=900"]
         run([ffmpeg,"-y","-f","lavfi","-i",f"color=c={video['background']}:s={video['width']}x{video['height']}:r={video['fps']}:d={span:.3f}","-vf",",".join(filters),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p",str(clip)])
         clips.append(clip)
     concat=Path(tmp)/"concat.txt"; concat.write_text("".join("file '"+str(p)+"'\\n" for p in clips),encoding="utf-8")
@@ -145,11 +147,11 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
     import urllib.parse
     import urllib.request
 
-    def request(url, payload=None):
+    def request(url, payload=None, authenticate=True):
         headers = {"Accept": "application/json"}
         if payload is not None:
             headers["Content-Type"] = "application/json"
-        if api_key:
+        if api_key and authenticate:
             headers["Authorization"] = "Bearer " + api_key
         req = urllib.request.Request(url, data=payload, headers=headers)
         try:
@@ -187,7 +189,7 @@ def tts_ai_audio(text, model, voice, language, speed=1.0, api_key=""):
             time.sleep(1.5)
         if not audio_url:
             raise RuntimeError("Timed out waiting for TTS.ai audio job")
-        audio = request(audio_url)
+        audio = request(audio_url, authenticate=False)
         converted = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
              "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
