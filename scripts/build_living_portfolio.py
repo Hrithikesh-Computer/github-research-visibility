@@ -168,6 +168,7 @@ def build_portfolio(portfolio_config_path, repository_config_path, knowledge_dir
 
     project_records = []
     profile_projects = []
+    profile_milestone_budget = max(0, int(portfolio_config.get("max_milestones_in_profile", 12)))
     for project in sorted(projects, key=lambda item: item["project_id"]):
         repository = project.get("repository")
         if repository not in public_repositories:
@@ -195,7 +196,9 @@ def build_portfolio(portfolio_config_path, repository_config_path, knowledge_dir
         }
         validate(record, "portfolio_project.schema.json")
         project_records.append(record)
-        profile_projects.append((project, related_milestones))
+        displayed_milestones = related_milestones[:profile_milestone_budget]
+        profile_milestone_budget -= len(displayed_milestones)
+        profile_projects.append((project, displayed_milestones))
 
     topic_records = []
     for topic in sorted(topics, key=lambda item: item["topic_id"]):
