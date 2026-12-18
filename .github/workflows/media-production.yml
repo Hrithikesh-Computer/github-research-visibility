@@ -73,6 +73,11 @@ jobs:
             --state-dir ingestion-state/data/ingestion \
             --output-dir media-artifacts
 
+      - name: Persist generated media files into state
+        if: env.MEDIA_SKIPPED == 'false'
+        run: |
+          python scripts/persist_media_files.py --state-dir ingestion-state/data/ingestion --generated-dir media-artifacts
+
       - name: Upload media drafts
         if: env.MEDIA_SKIPPED == 'false'
         uses: actions/upload-artifact@v4

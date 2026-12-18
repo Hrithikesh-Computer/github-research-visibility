@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Research OS benchmark evidence record",
+  "description": "A reported benchmark value tied to a source page. A valid record is not independently verified by itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["benchmark_id","source_id","page_number","task","model","dataset","dataset_split","metric","metric_value","metric_direction","evaluation_protocol","review_status"],
+  "properties": {
+    "benchmark_id": {"type":"string","pattern":"^bm-[a-f0-9]{12,64}$"},
+    "source_id": {"type":"string","pattern":"^src-[a-f0-9]{24}$"},
+    "page_number": {"type":"integer","minimum":1},
+    "table_or_figure": {"type":["string","null"]},
+    "task": {"type":"string","minLength":1},
+    "model": {"type":"string","minLength":1},
+    "dataset": {"type":"string","minLength":1},
+    "dataset_split": {"type":"string","minLength":1},
+    "metric": {"type":"string","minLength":1},
+    "metric_unit": {"type":["string","null"]},
+    "metric_value": {"type":"number"},
+    "metric_direction": {"enum":["higher_is_better","lower_is_better"]},
+    "evaluation_protocol": {"type":"string","minLength":1},
+    "shot_count": {"type":["integer","null"],"minimum":0},
+    "data_contamination_policy": {"type":["string","null"]},
+    "baseline_name": {"type":["string","null"]},
+    "reported_by_source": {"type":"boolean","default":true},
+    "independently_reproduced": {"type":"boolean","default":false},
+    "review_status": {"enum":["candidate","reviewed","rejected"]},
+    "reviewer": {"type":["string","null"]},
+    "reviewed_at": {"type":["string","null"],"format":"date-time"},
+    "review_notes": {"type":["string","null"]}
+  }
+}
