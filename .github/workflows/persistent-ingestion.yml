@@ -37,37 +37,50 @@ jobs:
           fi
       - name: Install dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - name: Run repository reconciliation
+      - name: Reconcile and persist with bounded concurrency retry
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
-          INGESTION_STATE_DIR: data/ingestion
-        run: python scripts/ingest_github_events.py --config config/repositories.json
-      - name: Persist state atomically to dedicated branch
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p state-checkout/data/ingestion
-          rsync -a --delete data/ingestion/ state-checkout/data/ingestion/
-          cd state-checkout
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ingestion/
-          if git diff --cached --quiet; then
-            echo "No ingestion-state changes to persist."
-            exit 0
-          fi
+          set -euo pipefail
+          git -C state-checkout config user.name "github-actions[bot]"
+          git -C state-checkout config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Fail closed if another writer advanced the durable branch after
-          # this run restored it. Never force-push or overwrite newer state.
-          git fetch origin ingestion-state
-          RESTORED_HEAD="$(git rev-parse HEAD)"
-          REMOTE_HEAD="$(git rev-parse origin/ingestion-state)"
-          if [ "$RESTORED_HEAD" != "$REMOTE_HEAD" ]; then
-            echo "::error::ingestion-state advanced during this run; refusing to overwrite it. The next scheduled run will restore the latest checkpoint."
-            exit 1
-          fi
+          for attempt in 1 2 3; do
+            echo "Ingestion persistence attempt ${attempt}/3"
 
-          git commit -m "chore(ingestion): persist repository state"
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:ingestion-state
+            # Always start each attempt from the newest durable checkpoint.
+            git -C state-checkout fetch origin ingestion-state
+            git -C state-checkout reset --hard origin/ingestion-state
+            rm -rf data/ingestion
+            mkdir -p data/ingestion
+            if [ -d state-checkout/data/ingestion ]; then
+              cp -a state-checkout/data/ingestion/. data/ingestion/
+            fi
+
+            # Re-run reconciliation against the refreshed checkpoint. The
+            # collector's stable event IDs make replay safe and idempotent.
+            INGESTION_STATE_DIR=data/ingestion python scripts/ingest_github_events.py --config config/repositories.json
+
+            mkdir -p state-checkout/data/ingestion
+            rsync -a --delete data/ingestion/ state-checkout/data/ingestion/
+            git -C state-checkout add data/ingestion/
+
+            if git -C state-checkout diff --cached --quiet; then
+              echo "No ingestion-state changes to persist."
+              exit 0
+            fi
+
+            git -C state-checkout commit -m "chore(ingestion): persist repository state"
+            if git -C state-checkout -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:ingestion-state; then
+              echo "Ingestion state persisted successfully."
+              exit 0
+            fi
+
+            echo "::warning::State branch changed or push failed on attempt ${attempt}; refreshing and reconciling again."
+          done
+
+          echo "::error::Unable to persist ingestion state after three attempts."
+          exit 1
