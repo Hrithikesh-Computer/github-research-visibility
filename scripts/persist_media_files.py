@@ -39,8 +39,11 @@ def sync_media_files(state_dir, generated_dir):
             if not isinstance(relative,str): raise ValueError("Invalid media path")
             rel=PurePosixPath(relative)
             if rel.is_absolute() or ".." in rel.parts: raise ValueError("Unsafe generated media path")
-            source=(generated/Path(*rel.parts)).resolve()
-            if generated not in source.parents or not source.is_file() or source.is_symlink():
+            candidate=generated.joinpath(*rel.parts)
+            if any(part.is_symlink() for part in [candidate,*candidate.parents] if part != generated):
+                raise ValueError(f"Symlink media path is forbidden: {relative}")
+            source=candidate.resolve()
+            if generated not in source.parents or not source.is_file():
                 raise ValueError(f"Missing or unsafe media file: {relative}")
             name=source.name
             target=target_dir/name
