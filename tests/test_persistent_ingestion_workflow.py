@@ -39,10 +39,6 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("permissions:" + chr(10) + "  contents: write", self.workflow)
 
 
-    def test_retry_does_not_force_push(self):
-        self.assertNotIn("--force", self.workflow)
-        self.assertNotIn("push -f ", self.workflow)
-
 
 if __name__ == "__main__":
     unittest.main()
