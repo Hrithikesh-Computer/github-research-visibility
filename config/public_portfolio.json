@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "name": "Ritikesh Nimje",
-  "eyebrow": "Independent Researcher · Systems Engineering · Applied AI",
+  "eyebrow": "GenAI Developer · Agentic AI Systems · LLM Infrastructure · Systems Reliability",
   "headline": "Investigating systems. Engineering answers.",
-  "intro": "I investigate complex engineering problems, build bounded reference architectures, and evaluate reliability, agentic systems, LLM infrastructure, and correctness. My work turns technical questions into documented experiments, reproducible checks, and explicit evidence about what remains unknown or unverified.",
+  "intro": "I am a GenAI Developer working on enterprise AI capabilities and agentic workflows. I focus on the systems around model calls: stateful orchestration, grounded retrieval, context and tool boundaries, observability, and recovery. My public repositories are independent, bounded research and reference projects; they do not contain employer code or represent one deployed platform.",
   "focus": [
     {
       "title": "Agentic systems",
@@ -29,6 +29,13 @@
       "description": "A research-oriented handbook and local reference workspace for agent authority, approval boundaries, context management, recovery, observability, and responsible system design.",
       "url": "https://github.com/Hrithikesh-Computer/production-agentic-ai",
       "evidence": "https://github.com/Hrithikesh-Computer/production-agentic-ai/blob/main/docs/EVIDENCE.md"
+    },
+    {
+      "name": "github-research-visibility",
+      "category": "Engineering intelligence & publishing",
+      "description": "A personal system that turns selected public GitHub activity into source-linked engineering records and prepares human-reviewed portfolio and content drafts. Public application code, private operational state, and publishing are separate boundaries.",
+      "url": "https://github.com/Hrithikesh-Computer/github-research-visibility",
+      "evidence": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/docs/END_TO_END_USER_GUIDE.md"
     },
     {
       "name": "llm-api-resilience",
@@ -78,6 +85,18 @@
     {
       "label": "GitHub",
       "url": "https://github.com/Hrithikesh-Computer"
+    },
+    {
+      "label": "LinkedIn",
+      "url": "https://www.linkedin.com/in/nimje-ritikesh/"
+    },
+    {
+      "label": "Portfolio",
+      "url": "https://my-portfolio-a9ec7.web.app"
+    },
+    {
+      "label": "X",
+      "url": "https://x.com/NimjeRitikesh"
     },
     {
       "label": "Research index",
