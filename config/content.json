@@ -1,10 +1,21 @@
 {
   "schema_version": 1,
-  "generator_version": "evidence_content_v1",
+  "generator_version": "evidence_content_v2",
   "selection": {
     "visibility": "public",
-    "lifecycle_statuses": ["observed", "author_reviewed"],
-    "categories": ["architecture", "reliability", "performance", "correctness", "data", "security", "developer_experience"],
+    "lifecycle_statuses": [
+      "observed",
+      "author_reviewed"
+    ],
+    "categories": [
+      "architecture",
+      "reliability",
+      "performance",
+      "correctness",
+      "data",
+      "security",
+      "developer_experience"
+    ],
     "lookback_days": 30,
     "max_changes_per_run": 3,
     "require_complete_evidence_lineage": true
@@ -24,6 +35,12 @@
     "include_open_questions": true,
     "no_unverified_impact_claims": true,
     "private_sources_allowed": false,
-    "direct_publish": false
+    "direct_publish": false,
+    "exclude_housekeeping_paths": [
+      ".gitignore",
+      "README.md",
+      "docs/EVIDENCE.md",
+      "docs/REPOSITORY-SETUP.md"
+    ]
   }
 }
