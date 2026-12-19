@@ -514,7 +514,10 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
     state = load_state(state_dir)
     known_ids = load_event_ids(events_path)
     collector = GitHubEventCollector(
-        api_get or make_api_get(\n            os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"),\n            os.environ.get("GITHUB_TOKEN"),\n        ),
+        api_get or make_api_get(
+            os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"),
+            os.environ.get("GITHUB_TOKEN"),
+        ),
         clock=clock,
         page_size=int(config.get("polling", {}).get("page_size", 100)),
         max_pages=int(config.get("polling", {}).get("max_pages", 10)),
