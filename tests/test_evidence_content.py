@@ -173,16 +173,16 @@ class EvidenceContentTests(unittest.TestCase):
     def test_housekeeping_only_changes_are_excluded(self):
         change = {"evidence_ids": ["ev-1", "ev-2"]}
         evidence = {
-            "ev-1": {"excerpt": "GitHub reported changed path .gitignore (status=added, additions=2, deletions=0)."},
-            "ev-2": {"excerpt": "GitHub reported changed path scripts/__pycache__/module.pyc (status=removed, additions=0, deletions=12)."},
+            "ev-1": {"source_ref": "abc1234:.gitignore", "excerpt": "GitHub reported changed path .gitignore (status=added, additions=2, deletions=0)."},
+            "ev-2": {"source_ref": "abc1234:scripts/__pycache__/module.pyc", "excerpt": "GitHub reported changed path scripts/__pycache__/module.pyc (status=removed, additions=0, deletions=12)."},
         }
         self.assertFalse(CONTENT.is_editorially_useful(change, evidence, {}))
 
     def test_substantive_changes_are_retained_with_housekeeping(self):
         change = {"evidence_ids": ["ev-1", "ev-2"]}
         evidence = {
-            "ev-1": {"excerpt": "GitHub reported changed path README.md (status=modified, additions=2, deletions=1)."},
-            "ev-2": {"excerpt": "GitHub reported changed path src/agent.py (status=modified, additions=20, deletions=4)."},
+            "ev-1": {"source_ref": "abc1234:README.md", "excerpt": "GitHub reported changed path README.md (status=modified, additions=2, deletions=1)."},
+            "ev-2": {"source_ref": "abc1234:src/agent.py", "excerpt": "GitHub reported changed path src/agent.py (status=modified, additions=20, deletions=4)."},
         }
         self.assertTrue(CONTENT.is_editorially_useful(change, evidence, {}))
 

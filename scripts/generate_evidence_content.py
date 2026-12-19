@@ -115,13 +115,16 @@ def normalize_title(value):
 
 
 def changed_paths(change, evidence_by_id):
+    """Read file paths from source_ref; excerpts are not a reliable path index."""
     paths = set()
-    pattern = re.compile(r"GitHub reported changed path\s+(.+?)(?:\s+\(status=|$)", re.IGNORECASE)
     for evidence_id in change.get("evidence_ids", []):
         record = evidence_by_id.get(evidence_id, {})
-        match = pattern.search(clean(record.get("excerpt")))
-        if match:
-            paths.add(match.group(1).strip().strip("\`'"))
+        source_ref = str(record.get("source_ref", ""))
+        # File evidence uses <commit-sha>:<repository-relative-path>.
+        if re.fullmatch(r"[0-9a-f]{7,64}:.+", source_ref, flags=re.IGNORECASE):
+            path = source_ref.split(":", 1)[1].strip()
+            if path and not path.startswith("event:"):
+                paths.add(path)
     return paths
 
 
