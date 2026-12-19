@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "name": "Ritikesh Nimje",
+  "eyebrow": "Independent Researcher · Systems Engineering · Applied AI",
+  "headline": "Investigating systems. Engineering answers.",
+  "intro": "I investigate complex engineering problems, build bounded reference architectures, and evaluate reliability, agentic systems, LLM infrastructure, and correctness. My work turns technical questions into documented experiments, reproducible checks, and explicit evidence about what remains unknown or unverified.",
+  "focus": [
+    {
+      "title": "Agentic systems",
+      "description": "Authority, approval workflows, context boundaries, recovery, observability, and failure modes."
+    },
+    {
+      "title": "LLM infrastructure",
+      "description": "Provider-independent interfaces, capability negotiation, transport boundaries, normalized failures, and offline tests."
+    },
+    {
+      "title": "Systems reliability",
+      "description": "Contracts, state transitions, trust boundaries, degradation, and evidence-based validation."
+    },
+    {
+      "title": "Algorithms & correctness",
+      "description": "Partition methods, order statistics, invariants, differential testing, and proof trade-offs."
+    }
+  ],
+  "projects": [
+    {
+      "name": "production-agentic-ai",
+      "category": "Agentic systems & reliability",
+      "description": "A research-oriented handbook and local reference workspace for agent authority, approval boundaries, context management, recovery, observability, and responsible system design.",
+      "url": "https://github.com/Hrithikesh-Computer/production-agentic-ai",
+      "evidence": "https://github.com/Hrithikesh-Computer/production-agentic-ai/blob/main/docs/EVIDENCE.md"
+    },
+    {
+      "name": "llm-api-resilience",
+      "category": "LLM infrastructure",
+      "description": "A proof of concept for isolating application code from provider-specific wire formats and changing model capabilities. Examines canonical interfaces, capability profiles, transport boundaries, normalized errors, and deterministic offline evaluation.",
+      "url": "https://github.com/Hrithikesh-Computer/llm-api-resilience",
+      "evidence": "https://github.com/Hrithikesh-Computer/llm-api-resilience/blob/main/docs/EVIDENCE.md"
+    },
+    {
+      "name": "median-two-sorted-arrays-polya",
+      "category": "Algorithms & correctness",
+      "description": "An investigation of median and order-statistic algorithms under different input, access, weighting, update, and approximation contracts.",
+      "url": "https://github.com/Hrithikesh-Computer/median-two-sorted-arrays-polya",
+      "evidence": "https://github.com/Hrithikesh-Computer/median-two-sorted-arrays-polya/blob/main/docs/EVIDENCE.md"
+    },
+    {
+      "name": "hard-problems-polya",
+      "category": "Problem solving",
+      "description": "A Pólya-based problem-solving environment using notes, simpler references, differential tests, correctness arguments, and independent re-solving to evaluate algorithmic work.",
+      "url": "https://github.com/Hrithikesh-Computer/hard-problems-polya",
+      "evidence": "https://github.com/Hrithikesh-Computer/hard-problems-polya/blob/main/docs/EVIDENCE.md"
+    }
+  ],
+  "method": [
+    {
+      "title": "Frame the question",
+      "description": "Identify the actual problem, assumptions, constraints, and failure conditions."
+    },
+    {
+      "title": "Study the system",
+      "description": "Compare alternatives and map trust boundaries, state, interfaces, and responsibilities."
+    },
+    {
+      "title": "Build a bounded reference",
+      "description": "Implement the smallest useful artifact that can test a specific claim."
+    },
+    {
+      "title": "Experiment and verify",
+      "description": "Use deterministic boundaries, differential tests, negative findings, proofs, or reproducible measurements where applicable."
+    },
+    {
+      "title": "Document the evidence",
+      "description": "Record results, limitations, unresolved questions, and decisions without converting an experiment into a broader production claim."
+    }
+  ],
+  "links": [
+    {
+      "label": "GitHub",
+      "url": "https://github.com/Hrithikesh-Computer"
+    },
+    {
+      "label": "Research index",
+      "url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/research-index.md"
+    },
+    {
+      "label": "Portfolio evidence ledger",
+      "url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/EVIDENCE.md"
+    },
+    {
+      "label": "Architecture decisions",
+      "url": "https://github.com/Hrithikesh-Computer/production-agentic-ai/blob/main/architecture/02-decisions/README.md"
+    }
+  ],
+  "disclaimers": [
+    "These repositories are independent research and reference projects, not one deployed runtime or a claim of production experience.",
+    "The agentic systems and LLM infrastructure repositories contain bounded implementations and synthetic or offline experiments; they do not establish live model integration, customer outcomes, or production deployment.",
+    "Project claims are bounded by their linked evidence. Implemented, tested, demonstrated, conceptual, and unverified work are kept distinct."
+  ]
+}
