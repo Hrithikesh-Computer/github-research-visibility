@@ -107,7 +107,7 @@ def normalize_title(value):
     if not title:
         return "Engineering change"
     while True:
-        match = re.fullmatch(r"(.{3,180}?)\\s+\\1", title, flags=re.IGNORECASE)
+        match = re.fullmatch(r"(.{3,180}?)\s+\1", title, flags=re.IGNORECASE)
         if not match:
             break
         title = match.group(1).strip()
@@ -116,12 +116,12 @@ def normalize_title(value):
 
 def changed_paths(change, evidence_by_id):
     paths = set()
-    pattern = re.compile(r"GitHub reported changed path\\s+(.+?)(?:\\s+\\(status=|$)", re.IGNORECASE)
+    pattern = re.compile(r"GitHub reported changed path\s+(.+?)(?:\s+\(status=|$)", re.IGNORECASE)
     for evidence_id in change.get("evidence_ids", []):
         record = evidence_by_id.get(evidence_id, {})
         match = pattern.search(clean(record.get("excerpt")))
         if match:
-            paths.add(match.group(1).strip().strip("`'"))
+            paths.add(match.group(1).strip().strip("\`'"))
     return paths
 
 
@@ -132,11 +132,12 @@ def is_editorially_useful(change, evidence_by_id, policy):
         return True
     housekeeping = set(policy.get("exclude_housekeeping_paths", [".gitignore", "README.md"]))
     def is_housekeeping(path):
-        normalized = path.replace("\\\\", "/").lstrip("./")
+        normalized = path.replace("\\", "/").lstrip("./")
         return (normalized in housekeeping or normalized.endswith(".pyc")
                 or "/__pycache__/" in "/" + normalized + "/"
                 or normalized.startswith("__pycache__/"))
     return not all(is_housekeeping(path) for path in paths)
+
 
 def make_claims(change, asset_id, evidence_by_id):
     claims = []
@@ -268,9 +269,9 @@ def render(kind, change, project, title, claims):
             lines.extend(["- What engineering constraint motivated this change?",
                           "- Which test or deployment run validates the resulting behavior?"])
         lines += ["", "## Evidence", ""] + evidence_lines + ["", "Source commit: " + url, ""]
-        return "\\n".join(lines)
+        return "\n".join(lines)
     if kind == "linkedin_post":
-        return "\\n".join([
+        return "\n".join([
             "A small engineering change is only useful when its evidence is clear.", "",
             "**" + title + "**", "",
             "The repository record for " + repo + " shows:", *claim_lines, "",
@@ -288,26 +289,26 @@ def render(kind, change, project, title, claims):
             "4/5 Boundary: the available evidence does not prove test success, deployment, or production impact.",
             "5/5 Inspect the commit and its evidence before drawing conclusions: " + url,
         ]
-        return "\\n\\n".join(posts) + "\\n"
+        return "\n\n".join(posts) + "\n"
     if kind == "instagram_carousel":
         slides = [
             ("The change", title),
             ("What the source shows", claims[0]["statement"] if claims else "No supported observation available."),
-            ("The implementation record", "\\n".join(claim["statement"] for claim in claims[1:3]) or "See the linked commit for the recorded change."),
+            ("The implementation record", "\n".join(claim["statement"] for claim in claims[1:3]) or "See the linked commit for the recorded change."),
             ("Evidence boundary", "Repository evidence is not proof of test success or production impact."),
-            ("Review the source", repo + "\\n" + url),
+            ("Review the source", repo + "\n" + url),
         ]
-        return "\\n\\n".join(
-            "## Slide " + str(index) + ": " + heading + "\\n\\n" + body
+        return "\n\n".join(
+            "## Slide " + str(index) + ": " + heading + "\n\n" + body
             for index, (heading, body) in enumerate(slides, 1)
-        ) + "\\n"
+        ) + "\n"
     if kind == "threads_post":
         first = claims[0]["statement"] if claims else "No supported observation available."
         second = claims[1]["statement"] if len(claims) > 1 else ""
-        detail = "\\n" + second if second else ""
-        return (title + "\\n\\nThe source record in " + repo + " shows:\\n" + first + detail
-                + "\\n\\nI’m keeping the claim narrow: the commit evidence does not establish test success "
-                "or production impact.\\nSource: " + url + "\\n")
+        detail = "\n" + second if second else ""
+        return (title + "\n\nThe source record in " + repo + " shows:\n" + first + detail
+                + "\n\nI’m keeping the claim narrow: the commit evidence does not establish test success "
+                "or production impact.\nSource: " + url + "\n")
     raise ValueError("Unsupported content format: " + kind)
 
 def build(config_path, repository_path, knowledge_dir, state_dir, output_dir, generated_at=None):
