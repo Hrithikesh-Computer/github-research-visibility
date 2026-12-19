@@ -27,6 +27,8 @@ class ProfileSiteTests(unittest.TestCase):
         page=(output/"index.html").read_text(encoding="utf-8")
         self.assertEqual(result["project_count"],1)
         self.assertIn("A test headline",page)
+        self.assertIn("Test User",page)
+        self.assertIn("https://github.com/example",page)
         self.assertIn("https://github.com/example/project",page)
         self.assertIn("No production claim.",page)
     def test_rejects_invalid_external_urls(self):
