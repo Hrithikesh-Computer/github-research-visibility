@@ -22,3 +22,7 @@ See `config/content.json`, `config/media.json`, `docs/runbooks/content-productio
 ## Publishing safety
 
 Generated content and media remain drafts until a human records the appropriate exact-revision approval. The separate portfolio deployment workflow requires a typed `PUBLISH` confirmation and refuses to deploy when no eligible approved articles exist. No AI component can approve its own work, publish content, or schedule social posts.
+
+## Operating guide
+
+See [the end-to-end user guide](docs/END_TO_END_USER_GUIDE.md) for setup, workflow schedules, private-state operations, content review, exact-revision approvals, media generation, GitHub Pages publishing, and troubleshooting.
