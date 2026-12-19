@@ -132,7 +132,9 @@ def is_editorially_useful(change, evidence_by_id, policy):
         return True
     housekeeping = set(policy.get("exclude_housekeeping_paths", [".gitignore", "README.md"]))
     def is_housekeeping(path):
-        normalized = path.replace("\\", "/").lstrip("./")
+        normalized = path.replace("\\", "/")
+        if normalized.startswith("./"):
+            normalized = normalized[2:]
         return (normalized in housekeeping or normalized.endswith(".pyc")
                 or "/__pycache__/" in "/" + normalized + "/"
                 or normalized.startswith("__pycache__/"))
