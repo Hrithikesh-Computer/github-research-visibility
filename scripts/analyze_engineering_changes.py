@@ -417,9 +417,9 @@ def load_registry(config_path, read_token=None):
     return repositories
 
 
-def make_api_get(read_token=None):
+def make_api_get(read_token=None, public_token=None):
     def api_get(repo, path):
-        return github.request(path, api_headers_for_repo(repo, read_token))
+        return github.request(path, api_headers_for_repo(repo, read_token, public_token))
     return api_get
 
 
@@ -440,7 +440,10 @@ def run_analysis(config_path, state_dir, api_get=None, max_events=20):
         item.get("event_id") for item in read_jsonl(processed_path) if item.get("event_id")
     }
     scheduled_processed = set(existing_processed)
-    api_get = api_get or make_api_get(os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"))
+    api_get = api_get or make_api_get(
+        os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"),
+        os.environ.get("GITHUB_TOKEN"),
+    )
     new_evidence = []
     new_changes = []
     new_processed = []

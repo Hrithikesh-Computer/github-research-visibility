@@ -73,6 +73,22 @@ class EngineeringAnalysisTests(unittest.TestCase):
             repositories = ANALYSIS.load_registry(path, read_token="read-only-token")
         self.assertIn("octocat/private", repositories)
 
+    def test_public_analysis_api_uses_workflow_token(self):
+        headers = ANALYSIS.api_headers_for_repo(
+            {"full_name": "octocat/public", "visibility": "public"},
+            read_token="private-only-token",
+            public_token="workflow-token",
+        )
+        self.assertEqual(headers["Authorization"], "Bearer workflow-token")
+
+    def test_private_analysis_api_still_requires_dedicated_read_token(self):
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_REPOSITORY_READ_TOKEN"):
+            ANALYSIS.api_headers_for_repo(
+                {"full_name": "octocat/private", "visibility": "private"},
+                read_token=None,
+                public_token="workflow-token",
+            )
+
     def test_retry_commit_is_classified_as_reliability(self):
         fake = FakeApi({"/commits/": {
             "files": [

@@ -50,8 +50,8 @@ def overlap_since(value, seconds):
     return isoformat(parsed - dt.timedelta(seconds=seconds))
 
 
-def api_headers_for_repo(repo, read_token=None):
-    """Public reads stay anonymous; private reads require a dedicated read token."""
+def api_headers_for_repo(repo, read_token=None, public_token=None):
+    """Authenticate public reads with the workflow token; private reads need a dedicated token."""
     headers = dict(github.BASE_HEADERS)
     visibility = repo.get("visibility", "public")
     if visibility == "private":
@@ -62,17 +62,20 @@ def api_headers_for_repo(repo, read_token=None):
             )
         headers["Authorization"] = f"Bearer {read_token}"
     elif visibility == "public":
-        # Keep public repository reads unauthenticated even when a separate
-        # private-repository token is configured for another allowlisted source.
-        pass
+        # The workflow token is scoped to this platform repository. It is used
+        # only to authenticate public API reads and obtain the higher rate limit;
+        # it does not enable private-source ingestion or grant cross-repository
+        # private access.
+        if public_token:
+            headers["Authorization"] = f"Bearer {public_token}"
     else:
         raise ValueError(f"Unsupported repository visibility: {visibility}")
     return headers
 
 
-def make_api_get(read_token=None):
+def make_api_get(read_token=None, public_token=None):
     def api_get(repo, path):
-        headers = api_headers_for_repo(repo, read_token)
+        headers = api_headers_for_repo(repo, read_token, public_token)
         return github.request(path, headers)
     return api_get
 
@@ -511,7 +514,10 @@ def run_ingestion(config_path, state_dir, api_get=None, clock=utc_now):
     state = load_state(state_dir)
     known_ids = load_event_ids(events_path)
     collector = GitHubEventCollector(
-        api_get or make_api_get(os.environ.get("GITHUB_REPOSITORY_READ_TOKEN")),
+        api_get or make_api_get(
+            os.environ.get("GITHUB_REPOSITORY_READ_TOKEN"),
+            os.environ.get("GITHUB_TOKEN"),
+        ),
         clock=clock,
         page_size=int(config.get("polling", {}).get("page_size", 100)),
         max_pages=int(config.get("polling", {}).get("max_pages", 10)),

@@ -233,6 +233,21 @@ class IngestionTests(unittest.TestCase):
                 read_token=None
             )
 
+    def test_public_repository_uses_workflow_token_for_authenticated_reads(self):
+        headers = INGEST.api_headers_for_repo(
+            {"full_name": "octocat/public", "visibility": "public"},
+            read_token="private-only-token",
+            public_token="workflow-token",
+        )
+        self.assertEqual(headers["Authorization"], "Bearer workflow-token")
+
+    def test_public_repository_does_not_reuse_private_repository_token(self):
+        headers = INGEST.api_headers_for_repo(
+            {"full_name": "octocat/public", "visibility": "public"},
+            read_token="private-only-token",
+        )
+        self.assertNotIn("Authorization", headers)
+
     def test_event_log_write_is_append_only_and_atomic(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "events.jsonl"
