@@ -1,10 +1,10 @@
-name: Publish approved engineering portfolio
+name: Publish reviewed personal portfolio and approved articles
 
 on:
   workflow_dispatch:
     inputs:
       confirm_publication:
-        description: "Type PUBLISH to confirm public deployment of the approved portfolio"
+        description: "Type PUBLISH to confirm public deployment of the reviewed profile and any approved articles"
         required: true
         type: string
 
@@ -34,7 +34,7 @@ jobs:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
           STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
         run: |
-          test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY to a separate private repository."; exit 1; }
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY to the separate private state repository."; exit 1; }
           test -n "$STATE_TOKEN" || { echo "::error::Set STATE_REPOSITORY_READ_TOKEN with read-only access to the private state repository."; exit 1; }
 
       - name: Check out private state
@@ -51,14 +51,27 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build approved-only static site
+      - name: Build public profile and exact-revision approved articles
         run: |
-          python -m py_compile scripts/build_public_site.py
-          python scripts/build_public_site.py \
+          python -m py_compile scripts/build_public_site.py scripts/build_profile_site.py
+          python -m unittest discover -s tests
+          python scripts/build_profile_site.py \
+            --config config/public_portfolio.json \
             --state-dir private-state/data/ingestion \
-            --output-dir public-site \
-            --title "Engineering Notes" \
-            --require-content
+            --output-dir public-site
+
+      - name: Validate generated public site
+        run: |
+          test -s public-site/index.html
+          test -s public-site/.nojekyll
+          python - <<'PY'
+          from pathlib import Path
+          index = Path("public-site/index.html").read_text(encoding="utf-8")
+          assert "Ritikesh Nimje" in index
+          assert "github.com/Hrithikesh-Computer" in index
+          assert "content_approvals.jsonl" not in index
+          print("Public profile HTML validated.")
+          PY
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
