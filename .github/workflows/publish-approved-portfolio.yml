@@ -69,11 +69,17 @@ jobs:
           test -f public-site/.nojekyll
           python - <<'PY'
           from pathlib import Path
+          import json
+
           index = Path("public-site/index.html").read_text(encoding="utf-8")
-          assert "Ritikesh Nimje" in index
-          assert "github.com/Hrithikesh-Computer" in index
+          config = json.loads(
+              Path("config/public_portfolio.json").read_text(encoding="utf-8")
+          )
+          assert config["name"] in index, "Configured profile name is missing"
+          for link in config["links"]:
+              assert link["url"] in index, f"Configured link missing: {link['label']}"
           assert "content_approvals.jsonl" not in index
-          print("Public profile HTML validated.")
+          print("Public profile HTML validated against its configuration.")
           PY
 
       - name: Upload Pages artifact
