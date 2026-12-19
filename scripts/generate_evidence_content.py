@@ -388,7 +388,7 @@ def build(config_path, repository_path, knowledge_dir, state_dir, output_dir, ge
                 title = normalize_title(excerpt[:110])
                 break
         for kind in formats:
-            asset_id = stable_id("asset", change["id"], kind, config.get("generator_version", ""))
+            asset_id = stable_id("asset", change["id"], kind)
             claims = []
             for index, observation in enumerate(change.get("observations", []), 1):
                 ids = sorted(set(observation.get("evidence_ids", [])))
