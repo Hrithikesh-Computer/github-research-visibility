@@ -181,6 +181,30 @@ The dashboard workflow builds from private state on an ephemeral runner. It inte
 - Decision candidates require author confirmation.
 - Do not claim tests, benchmarks, security review, deployment, adoption, performance or business outcomes unless separately verified.
 
+## 6.1 Concrete article-review walkthrough
+
+Use this sequence to inspect one generated article without exposing private operational state:
+
+1. Open the private state's [content asset bodies](https://github.com/Hrithikesh-Computer/github-research-visibility-state/tree/main/data/ingestion/content/assets).
+2. Choose one Markdown body and copy its exact `asset_id` and `asset_revision` from the content manifest.
+3. Follow each linked source commit or pull request. Confirm that the article's statements are supported by the referenced changes; a commit message alone is not proof of intent or impact.
+4. Compare the body with `content_claims.jsonl` and verify that every material technical claim has an evidence reference.
+5. Record edits through the supported authoring/revision workflow. Do not edit a body while keeping an old revision hash.
+6. Use the human approval workflow only after the exact revision and its evidence have been reviewed.
+7. Publish only through the separate manual `PUBLISH` dispatch after checking the resulting public build.
+
+**Review checklist**
+
+- [ ] Source repository and commit are public and relevant.
+- [ ] Claim is supported by changed code, tests, or documentation—not just a title.
+- [ ] Test, benchmark, deployment, and impact statements match their evidence.
+- [ ] Limitations and unknowns remain visible.
+- [ ] The body hash/revision matches the manifest.
+- [ ] Approval applies to this exact revision.
+- [ ] Public output contains no private-state paths, tokens, or internal operational records.
+
+This walkthrough is deliberately file-based. The repository does not currently provide a dedicated visual article-review dashboard.
+
 ## 7. Generate and improve written drafts
 
 The content configuration is `config/content.json`. It currently selects recent public-source changes with complete evidence lineage and can produce:
