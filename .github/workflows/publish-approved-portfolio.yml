@@ -51,6 +51,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install project dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
       - name: Build public profile and exact-revision approved articles
         run: |
           python -m py_compile scripts/build_public_site.py scripts/build_profile_site.py
