@@ -17,7 +17,7 @@ The written-content generator is deterministic and does not require an LLM. The 
 
 Hosted free tiers have provider-specific rate limits, quotas, model/voice availability, and licensing terms. Check the current provider documentation before use. The configuration limits each run to one approved asset and 450 narration characters, keeping it to one anonymous free-tier TTS request.
 
-See `config/content.json`, `config/media.json`, `docs/runbooks/content-production.md`, and `docs/runbooks/ai-media-production.md`.
+See `config/content.json`, `config/media.json`, `docs/runbooks/content-production.md`, and `docs/runbooks/ai-media-production.md`. For the human authoring stage, follow [`docs/content-author-context-workflow.md`](docs/content-author-context-workflow.md) and copy [`templates/content-author-context.md`](templates/content-author-context.md).
 
 ## Publishing safety
 
