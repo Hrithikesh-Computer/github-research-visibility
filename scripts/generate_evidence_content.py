@@ -100,6 +100,44 @@ def clean(value):
     return re.sub(r"\s+", " ", str(value or "").replace("\r", " ").replace("\n", " ")).strip()
 
 
+
+def normalize_title(value):
+    """Remove repeated commit subjects without inventing a new headline."""
+    title = clean(value).strip(" .:-")
+    if not title:
+        return "Engineering change"
+    while True:
+        match = re.fullmatch(r"(.{3,180}?)\\s+\\1", title, flags=re.IGNORECASE)
+        if not match:
+            break
+        title = match.group(1).strip()
+    return title
+
+
+def changed_paths(change, evidence_by_id):
+    paths = set()
+    pattern = re.compile(r"GitHub reported changed path\\s+(.+?)(?:\\s+\\(status=|$)", re.IGNORECASE)
+    for evidence_id in change.get("evidence_ids", []):
+        record = evidence_by_id.get(evidence_id, {})
+        match = pattern.search(clean(record.get("excerpt")))
+        if match:
+            paths.add(match.group(1).strip().strip("`'"))
+    return paths
+
+
+def is_editorially_useful(change, evidence_by_id, policy):
+    """Exclude commits whose only changes are repository housekeeping metadata."""
+    paths = changed_paths(change, evidence_by_id)
+    if not paths:
+        return True
+    housekeeping = set(policy.get("exclude_housekeeping_paths", [".gitignore", "README.md"]))
+    def is_housekeeping(path):
+        normalized = path.replace("\\\\", "/").lstrip("./")
+        return (normalized in housekeeping or normalized.endswith(".pyc")
+                or "/__pycache__/" in "/" + normalized + "/"
+                or normalized.startswith("__pycache__/"))
+    return not all(is_housekeeping(path) for path in paths)
+
 def make_claims(change, asset_id, evidence_by_id):
     claims = []
     for index, observation in enumerate(change.get("observations", []), 1):
@@ -189,45 +227,88 @@ def technical_note(change, project, title, claims):
 def render(kind, change, project, title, claims):
     url = change["source"]["url"]
     repo = change["repository"]["full_name"]
+    commit = change["source"]["commit_sha"]
+    source_message = normalize_title(change.get("source", {}).get("message") or title)
     claim_lines = ["- " + claim["statement"] + f" [C{index}]"
-                   for index, claim in enumerate(claims[:4], 1)]
-    caveat = "The available record does not prove motivation, tests passing, production impact, or measurable improvement."
-    if kind == "technical_note" or kind == "dev_article":
-        note = technical_note(change, project, title, claims)
-        if kind == "dev_article":
-            return ("Evidence-first engineering note. This draft separates repository observations from questions requiring author input.\n\n" + note)
-        return note
+                   for index, claim in enumerate(claims, 1)]
+    caveat = ("The repository record does not establish motivation, successful tests, "
+              "production deployment, operational impact, or measurable improvement.")
+    evidence_lines = references(claims)
+    validation = change.get("validation", {})
+    validation_lines = [
+        "- Test files observed: " + str(validation.get("tests_observed", "unknown")),
+        "- Tests executed: " + str(validation.get("tests_executed", "unknown")),
+        "- Tests passed: " + str(validation.get("tests_passed", "unknown")),
+        "- Benchmarks executed: " + str(validation.get("benchmarks_executed", "unknown")),
+    ]
+    if kind == "technical_note":
+        return technical_note(change, project, title, claims)
+    if kind == "dev_article":
+        lines = [
+            "# " + title, "",
+            "A source-grounded engineering walkthrough of a change recorded in **" + repo + "**.",
+            "", "## Change at a glance", "",
+            "- Commit: [" + commit[:12] + "](" + url + ")",
+            "- Recorded subject: " + source_message,
+            "- Project: " + project,
+            "", "## What the repository evidence establishes", "",
+        ]
+        lines.extend(claim_lines)
+        lines += [
+            "", "## Implementation surface", "",
+            "The statements above are limited to the changed paths and commit evidence linked to this draft. "
+            "They describe recorded repository facts, not a claim that the change improved a running system.",
+            "", "## Validation boundary", "",
+        ] + validation_lines + [
+            "", caveat, "", "## Questions before this becomes a case study", "",
+        ]
+        questions = change.get("interpretation", {}).get("open_questions", [])
+        lines.extend("- " + clean(item) for item in questions[:8])
+        if not questions:
+            lines.extend(["- What engineering constraint motivated this change?",
+                          "- Which test or deployment run validates the resulting behavior?"])
+        lines += ["", "## Evidence", ""] + evidence_lines + ["", "Source commit: " + url, ""]
+        return "\\n".join(lines)
     if kind == "linkedin_post":
-        return "\n".join([
-            "Engineering note: " + title, "",
-            "A source-backed change was recorded in " + repo + ".", "",
-            "What the repository evidence shows:", *claim_lines, "",
-            caveat, "", "Source: " + url,
-            "", "#SoftwareArchitecture #Engineering #AIEngineering", ""
+        return "\\n".join([
+            "A small engineering change is only useful when its evidence is clear.", "",
+            "**" + title + "**", "",
+            "The repository record for " + repo + " shows:", *claim_lines, "",
+            "**What I can say:** these are the changes recorded by GitHub.",
+            "**What I cannot claim from this evidence alone:** tests passed, production impact, "
+            "performance gains, or a measurable reliability improvement.", "",
+            "I would add the design motivation and validation results before presenting this as a full case study.",
+            "", "Source: " + url, "", "#SoftwareEngineering #Engineering #BuildInPublic", "",
         ])
     if kind == "x_thread":
-        posts = ["1/5 Engineering change note: " + title + ". Source repository: " + repo + "."]
-        posts.extend(str(index) + "/5 " + claim["statement"] + f" [C{index-1}]"
-                     for index, claim in enumerate(claims[:3], 2))
-        posts.append("5/5 Evidence caveat: " + caveat + " Inspect: " + url)
-        return "\n\n".join(posts) + "\n"
+        posts = [
+            "1/5 " + title + ". A source-backed engineering note from " + repo + ".",
+            "2/5 What the repository records: " + (claims[0]["statement"] if claims else "No supported observation."),
+            "3/5 More evidence: " + (claims[1]["statement"] if len(claims) > 1 else "No second observation is available."),
+            "4/5 Boundary: the available evidence does not prove test success, deployment, or production impact.",
+            "5/5 Inspect the commit and its evidence before drawing conclusions: " + url,
+        ]
+        return "\\n\\n".join(posts) + "\\n"
     if kind == "instagram_carousel":
         slides = [
-            ("The engineering change", title),
-            ("What GitHub records", claims[0]["statement"] if claims else "No source-backed observation available."),
-            ("Evidence and scope", "Repository: " + repo + "\nCommit: " + change["source"]["commit_sha"]),
-            ("What is not established", caveat),
-            ("Follow the source", url),
+            ("The change", title),
+            ("What the source shows", claims[0]["statement"] if claims else "No supported observation available."),
+            ("The implementation record", "\\n".join(claim["statement"] for claim in claims[1:3]) or "See the linked commit for the recorded change."),
+            ("Evidence boundary", "Repository evidence is not proof of test success or production impact."),
+            ("Review the source", repo + "\\n" + url),
         ]
-        return "\n\n".join(
-            "## Slide " + str(index) + ": " + heading + "\n\n" + body
+        return "\\n\\n".join(
+            "## Slide " + str(index) + ": " + heading + "\\n\\n" + body
             for index, (heading, body) in enumerate(slides, 1)
-        ) + "\n"
+        ) + "\\n"
     if kind == "threads_post":
         first = claims[0]["statement"] if claims else "No supported observation available."
-        return title + "\n\nA repository observation from " + repo + ":\n" + first + "\n\n" + caveat + "\nSource: " + url + "\n"
+        second = claims[1]["statement"] if len(claims) > 1 else ""
+        detail = "\\n" + second if second else ""
+        return (title + "\\n\\nThe source record in " + repo + " shows:\\n" + first + detail
+                + "\\n\\nI’m keeping the claim narrow: the commit evidence does not establish test success "
+                "or production impact.\\nSource: " + url + "\\n")
     raise ValueError("Unsupported content format: " + kind)
-
 
 def build(config_path, repository_path, knowledge_dir, state_dir, output_dir, generated_at=None):
     config = read_json(config_path)
@@ -288,6 +369,8 @@ def build(config_path, repository_path, knowledge_dir, state_dir, output_dir, ge
             continue
         if any(evidence_by_id[item].get("verification_status") in ("inferred", "unknown") for item in ids):
             continue
+        if not is_editorially_useful(change, evidence_by_id, policy):
+            continue
         eligible.append(change)
     eligible.sort(key=lambda item: (item.get("observed_at", ""), item.get("id", "")), reverse=True)
     selected = eligible[:max(0, int(selection.get("max_changes_per_run", 3)))]
@@ -301,7 +384,7 @@ def build(config_path, repository_path, knowledge_dir, state_dir, output_dir, ge
         for evidence_id in change.get("evidence_ids", []):
             excerpt = clean(evidence_by_id[evidence_id].get("excerpt"))
             if excerpt:
-                title = excerpt[:110]
+                title = normalize_title(excerpt[:110])
                 break
         for kind in formats:
             asset_id = stable_id("asset", change["id"], kind, config.get("generator_version", ""))
