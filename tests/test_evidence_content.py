@@ -164,5 +164,45 @@ class EvidenceContentTests(unittest.TestCase):
                 CONTENT.build(*args)
 
 
+    def test_duplicate_source_title_is_normalized(self):
+        self.assertEqual(
+            CONTENT.normalize_title("Add profile CI and evidence workflows Add profile CI and evidence workflows"),
+            "Add profile CI and evidence workflows",
+        )
+
+    def test_housekeeping_only_changes_are_excluded(self):
+        change = {"evidence_ids": ["ev-1", "ev-2"]}
+        evidence = {
+            "ev-1": {"excerpt": "GitHub reported changed path .gitignore (status=added, additions=2, deletions=0)."},
+            "ev-2": {"excerpt": "GitHub reported changed path scripts/__pycache__/module.pyc (status=removed, additions=0, deletions=12)."},
+        }
+        self.assertFalse(CONTENT.is_editorially_useful(change, evidence, {}))
+
+    def test_substantive_changes_are_retained_with_housekeeping(self):
+        change = {"evidence_ids": ["ev-1", "ev-2"]}
+        evidence = {
+            "ev-1": {"excerpt": "GitHub reported changed path README.md (status=modified, additions=2, deletions=1)."},
+            "ev-2": {"excerpt": "GitHub reported changed path src/agent.py (status=modified, additions=20, deletions=4)."},
+        }
+        self.assertTrue(CONTENT.is_editorially_useful(change, evidence, {}))
+
+    def test_social_formats_are_not_identical_generic_templates(self):
+        claims = [
+            {"statement": "GitHub recorded a workflow file addition.", "evidence_ids": ["ev-1"],
+             "source_urls": ["https://github.com/octocat/agents/commit/abcdef1234567"]},
+            {"statement": "GitHub recorded a test file addition.", "evidence_ids": ["ev-2"],
+             "source_urls": ["https://github.com/octocat/agents/commit/abcdef1234567"]},
+        ]
+        change = self.change
+        linkedin = CONTENT.render("linkedin_post", change, "Agent Systems", "Add CI workflows", claims)
+        x_thread = CONTENT.render("x_thread", change, "Agent Systems", "Add CI workflows", claims)
+        carousel = CONTENT.render("instagram_carousel", change, "Agent Systems", "Add CI workflows", claims)
+        self.assertIn("What I cannot claim", linkedin)
+        self.assertIn("1/5", x_thread)
+        self.assertIn("Slide 1", carousel)
+        self.assertNotEqual(linkedin, x_thread)
+        self.assertNotEqual(x_thread, carousel)
+
+
 if __name__ == "__main__":
     unittest.main()
