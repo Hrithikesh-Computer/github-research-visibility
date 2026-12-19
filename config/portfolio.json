@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "profile_readme_target": "Hrithikesh-Computer/Hrithikesh-Computer",
-  "profile_headline": "Engineering research in reliable agentic AI systems, LLM infrastructure, software architecture, and algorithmic correctness.",
-  "intro": "I use this portfolio to document engineering research, system design, problem-solving, and evidence-backed technical work.",
+  "profile_headline": "GenAI Developer | Agentic AI Systems | LLM Infrastructure | Systems Reliability",
+  "intro": "I build enterprise GenAI capabilities and investigate the systems that make agentic AI reliable. This portfolio keeps professional experience distinct from public, evidence-backed research and reference implementations.",
   "include_project_kinds": ["engineering", "research"],
   "max_milestones_in_profile": 12,
   "visibility": {
