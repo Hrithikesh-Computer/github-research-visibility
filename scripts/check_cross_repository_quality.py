@@ -232,6 +232,43 @@ def significant_words(value: str) -> set[str]:
     }
 
 
+def verify_relationships(registry: dict, projects: list[dict]) -> int:
+    """Validate that every declared relationship connects known project IDs."""
+    project_ids = {project.get("project_id") for project in projects}
+    if None in project_ids or "" in project_ids or len(project_ids) != len(projects):
+        raise ValueError("Project IDs must be present and unique before relationship validation")
+
+    allowed_types = set(registry.get("relationship_types", []))
+    if not allowed_types:
+        raise ValueError("Relationship registry must declare allowed relationship types")
+
+    seen = set()
+    relationships = registry.get("relationships", [])
+    if not isinstance(relationships, list):
+        raise ValueError("Relationships must be a list")
+
+    for index, relationship in enumerate(relationships):
+        source = relationship.get("from")
+        target = relationship.get("to")
+        kind = relationship.get("type")
+        reason = relationship.get("reason")
+        label = f"relationship[{index}]"
+        if source not in project_ids or target not in project_ids:
+            raise ValueError(f"{label}: references an unknown project ID ({source!r} -> {target!r})")
+        if source == target:
+            raise ValueError(f"{label}: self-referential project relationships are not allowed")
+        if kind not in allowed_types:
+            raise ValueError(f"{label}: relationship type is not declared: {kind!r}")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"{label}: a non-empty rationale is required")
+        identity = (source, target, kind)
+        if identity in seen:
+            raise ValueError(f"{label}: duplicate relationship {identity}")
+        seen.add(identity)
+
+    return len(relationships)
+
+
 def main() -> int:
     registry = json.loads(open("config/project_registry.json", encoding="utf-8").read())
     policy = registry.get("visibility_policy", {})
@@ -243,6 +280,9 @@ def main() -> int:
         raise ValueError("Private export prohibition must remain enabled")
 
     projects = registry["projects"]
+    relationship_registry = json.loads(open("config/project_relationships.json", encoding="utf-8").read())
+    relationship_count = verify_relationships(relationship_registry, projects)
+    print(f"PASS project relationships: {relationship_count} links reference known projects with declared types and rationales")
     repositories = {project["repository"] for project in projects}
     supporting_repositories = set(registry.get("supporting_public_repositories", []))
     if repositories & supporting_repositories:
