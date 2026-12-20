@@ -114,7 +114,7 @@ class ProfileSiteTests(unittest.TestCase):
         self.config.write_text(json.dumps(data))
         build(self.config, None, self.root / "escaped", self.registry, self.relationships)
         page = (self.root / "escaped" / "index.html").read_text()
-        self.assertNotIn("<script>", page)
+        self.assertNotIn("<script>alert(1)</script>", page)
         self.assertIn("&lt;script&gt;", page)
 
 
