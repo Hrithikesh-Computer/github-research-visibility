@@ -41,3 +41,6 @@ Human review is required for claim meaning and evidence maturity. Use [the evide
 ## Public documentation privacy review
 
 The documentation scan applies the same public-registry boundary to Markdown links under `docs/` as it does to README links. A link to a repository outside the public registry fails the gate even if that repository is otherwise publicly accessible. Keep private application implementation details out of public documentation; describe only the relevant architectural boundary and verification caveats.
+
+
+The portfolio is verified only through its public deployed URL. Its source repository is private and must never be added to the public supporting-repository allowlist or fetched by this workflow. Public documentation must not link to private portfolio source or pull requests.
