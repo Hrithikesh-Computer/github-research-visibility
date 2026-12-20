@@ -51,14 +51,13 @@ class CrossRepositoryQualityTests(unittest.TestCase):
             )
         request_json.assert_not_called()
 
-    @patch("scripts.check_cross_repository_quality.verify_public_repository")
-    def test_accepts_explicitly_allowlisted_support_repository(self, verify_public):
-        verify_github_link(
-            "https://github.com/Hrithikesh-Computer/my-portfolio-website/pull/8",
-            {"Hrithikesh-Computer/production-agentic-ai"},
-            {"Hrithikesh-Computer/my-portfolio-website"},
-        )
-        verify_public.assert_called_once_with("Hrithikesh-Computer/my-portfolio-website")
+    def test_rejects_private_portfolio_repository_even_if_linked(self):
+        with self.assertRaises(ValueError):
+            verify_github_link(
+                "https://github.com/Hrithikesh-Computer/my-portfolio-website/pull/8",
+                {"Hrithikesh-Computer/production-agentic-ai"},
+                set(),
+            )
 
     def test_rejects_unlisted_repository_link(self):
         with self.assertRaises(ValueError):
