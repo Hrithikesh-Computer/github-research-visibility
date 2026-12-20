@@ -161,7 +161,18 @@ def verify_markdown_file(repository: str, path: str, content: str, known_reposit
                 resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), relative))
                 if resolved == ".." or resolved.startswith("../") or resolved.startswith("/"):
                     raise ValueError(f"{repository}: Markdown link escapes repository: {path} -> {target}")
-                request_json(api_path(repository, resolved, branch))
+                payload = request_json(api_path(repository, resolved, branch))
+                if isinstance(payload, list):
+                    # GitHub's Contents API returns a listing for directories.
+                    # A trailing slash makes directory intent explicit in Markdown.
+                    if not relative.endswith("/") or not payload:
+                        raise ValueError(
+                            f"{repository}: expected a file or explicitly linked non-empty directory: {path} -> {target}"
+                        )
+                elif not isinstance(payload, dict) or payload.get("type") != "file":
+                    raise ValueError(
+                        f"{repository}: Markdown target is neither a file nor a directory: {path} -> {target}"
+                    )
         checked += 1
     return checked
 
