@@ -22,43 +22,7 @@
       "description": "Partition methods, order statistics, invariants, differential testing, and proof trade-offs."
     }
   ],
-  "projects": [
-    {
-      "name": "production-agentic-ai",
-      "category": "Agentic systems & reliability",
-      "description": "A research-oriented handbook and local reference workspace for agent authority, approval boundaries, context management, recovery, observability, and responsible system design.",
-      "url": "https://github.com/Hrithikesh-Computer/production-agentic-ai",
-      "evidence": "https://github.com/Hrithikesh-Computer/production-agentic-ai/blob/main/docs/EVIDENCE.md"
-    },
-    {
-      "name": "github-research-visibility",
-      "category": "Engineering intelligence & publishing",
-      "description": "A personal system that turns selected public GitHub activity into source-linked engineering records and prepares human-reviewed portfolio and content drafts. Public application code, private operational state, and publishing are separate boundaries.",
-      "url": "https://github.com/Hrithikesh-Computer/github-research-visibility",
-      "evidence": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/docs/END_TO_END_USER_GUIDE.md"
-    },
-    {
-      "name": "llm-api-resilience",
-      "category": "LLM infrastructure",
-      "description": "A proof of concept for isolating application code from provider-specific wire formats and changing model capabilities. Examines canonical interfaces, capability profiles, transport boundaries, normalized errors, and deterministic offline evaluation.",
-      "url": "https://github.com/Hrithikesh-Computer/llm-api-resilience",
-      "evidence": "https://github.com/Hrithikesh-Computer/llm-api-resilience/blob/main/docs/EVIDENCE.md"
-    },
-    {
-      "name": "median-two-sorted-arrays-polya",
-      "category": "Algorithms & correctness",
-      "description": "An investigation of median and order-statistic algorithms under different input, access, weighting, update, and approximation contracts.",
-      "url": "https://github.com/Hrithikesh-Computer/median-two-sorted-arrays-polya",
-      "evidence": "https://github.com/Hrithikesh-Computer/median-two-sorted-arrays-polya/blob/main/docs/EVIDENCE.md"
-    },
-    {
-      "name": "hard-problems-polya",
-      "category": "Problem solving",
-      "description": "A Pólya-based problem-solving environment using notes, simpler references, differential tests, correctness arguments, and independent re-solving to evaluate algorithmic work.",
-      "url": "https://github.com/Hrithikesh-Computer/hard-problems-polya",
-      "evidence": "https://github.com/Hrithikesh-Computer/hard-problems-polya/blob/main/docs/EVIDENCE.md"
-    }
-  ],
+  "projects": [],
   "method": [
     {
       "title": "Frame the question",
