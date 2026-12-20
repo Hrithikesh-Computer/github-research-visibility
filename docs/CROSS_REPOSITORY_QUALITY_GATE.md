@@ -5,6 +5,7 @@ The `cross-repository-quality.yml` workflow checks the curated public engineerin
 ## What it checks
 
 - The registry privacy policy remains public-only; private ingestion and private-data export remain disabled.
+- Every project relationship references registered project IDs, uses a declared relationship type, has a rationale, and is unique and non-self-referential.
 - Every declared registry repository belongs to `Hrithikesh-Computer` and GitHub confirms that it is public.
 - Each public repository has a readable README.
 - GitHub links in README files stay within the declared public ecosystem and referenced files, directories, issues, pull requests, and releases resolve.
