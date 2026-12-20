@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - "config/project_registry.json"
+      - "config/project_relationships.json"
+      - "schemas/*.json"
+      - "docs/CROSS_REPOSITORY_QUALITY_GATE.md"
+      - "docs/EVIDENCE_CLAIM_REVIEW_CHECKLIST.md"
+      - "tests/test_cross_repository_quality.py"
       - "README.md"
       - "scripts/check_cross_repository_quality.py"
       - "tests/test_cross_repository_quality.py"
