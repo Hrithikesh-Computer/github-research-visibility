@@ -8,7 +8,9 @@ The `cross-repository-quality.yml` workflow checks the curated public engineerin
 - Every declared registry repository belongs to `Hrithikesh-Computer` and GitHub confirms that it is public.
 - Each public repository has a readable README.
 - GitHub links in README files stay within the declared public ecosystem and referenced files, directories, issues, pull requests, and releases resolve.
-- Relative README links resolve inside their source repository.
+- Inline Markdown links in README and Markdown under `docs/` resolve inside their source repository.
+- Evidence ledgers use the declared claim/evidence/maturity/last-verified structure and include explicit limitations.
+- The evidence gate checks structure and traceability, not semantic truth; a human must still review each claim.
 - CI badges refer to workflow files that exist in that repository.
 - Registry project names have a minimal lexical overlap with their canonical README.
 - The public GitHub profile README links to each registry project.
