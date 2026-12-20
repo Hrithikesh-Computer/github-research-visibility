@@ -12,7 +12,7 @@ on:
     - cron: "0 8 * * 1" # Monday 1:30 PM Asia/Kolkata
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   # All workflows writing to the shared private state repository use one lock.
