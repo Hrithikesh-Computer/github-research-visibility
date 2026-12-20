@@ -2,6 +2,10 @@
 
 A personal, evidence-led engineering intelligence workspace. It collects public GitHub repository activity, preserves normalized events, derives source-linked engineering changes, builds a cross-repository knowledge layer, and generates review-only portfolio and content drafts.
 
+## Automated quality gates
+
+The [cross-repository quality gate](docs/CROSS_REPOSITORY_QUALITY_GATE.md) checks public registry privacy boundaries, live repository visibility, README links, CI badge targets, profile links, and the deployed portfolio endpoint on relevant changes and a weekly schedule.
+
 ## Pipeline
 
 1. Repository ingestion polls configured public repositories for commits, pull requests, releases, and issues.
