@@ -71,6 +71,17 @@ class ProfileSiteTests(unittest.TestCase):
         self.assertTrue((output / "project-registry.json").is_file())
         self.assertTrue((output / "project-relationships.json").is_file())
 
+
+    def test_profile_includes_searchable_project_index_and_relationships(self):
+        output = self.root / "searchable-site"
+        build(self.config, None, output, self.registry, self.relationships)
+        page = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="project-search"', page)
+        self.assertIn("data-project-card", page)
+        self.assertIn("project-search-status", page)
+        self.assertIn('id="relationships"', page)
+        self.assertIn("documented research and navigation relationships", page)
+
     def test_registry_rejects_private_project(self):
         self.write_registry(visibility="private")
         with self.assertRaises(Exception):
@@ -103,7 +114,7 @@ class ProfileSiteTests(unittest.TestCase):
         self.config.write_text(json.dumps(data))
         build(self.config, None, self.root / "escaped", self.registry, self.relationships)
         page = (self.root / "escaped" / "index.html").read_text()
-        self.assertNotIn("<script>", page)
+        self.assertNotIn("<script>alert(1)</script>", page)
         self.assertIn("&lt;script&gt;", page)
 
 
