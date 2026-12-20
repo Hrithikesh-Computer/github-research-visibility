@@ -7,10 +7,72 @@ from scripts.check_cross_repository_quality import (
     verify_evidence_ledger,
     verify_github_link,
     verify_markdown_file,
+    verify_relationships,
 )
 
 
 class CrossRepositoryQualityTests(unittest.TestCase):
+    def test_accepts_relationships_between_registered_projects(self):
+        registry = {
+            "relationship_types": ["complements", "showcases"],
+            "relationships": [
+                {"from": "a", "to": "b", "type": "complements", "reason": "Distinct layers."}
+            ],
+        }
+        self.assertEqual(
+            verify_relationships(registry, [{"project_id": "a"}, {"project_id": "b"}]),
+            1,
+        )
+
+    def test_rejects_relationship_to_unknown_project(self):
+        registry = {
+            "relationship_types": ["complements"],
+            "relationships": [
+                {"from": "a", "to": "missing", "type": "complements", "reason": "Invalid target."}
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "unknown project ID"):
+            verify_relationships(registry, [{"project_id": "a"}])
+
+    def test_rejects_undeclared_relationship_type_and_duplicate_edges(self):
+        unknown_type = {
+            "relationship_types": ["complements"],
+            "relationships": [
+                {"from": "a", "to": "b", "type": "depends_on", "reason": "Not allowed."}
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "not declared"):
+            verify_relationships(unknown_type, [{"project_id": "a"}, {"project_id": "b"}])
+
+        duplicate = {
+            "relationship_types": ["complements"],
+            "relationships": [
+                {"from": "a", "to": "b", "type": "complements", "reason": "First."},
+                {"from": "a", "to": "b", "type": "complements", "reason": "Duplicate."},
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "duplicate relationship"):
+            verify_relationships(duplicate, [{"project_id": "a"}, {"project_id": "b"}])
+
+    def test_rejects_self_relationship_and_missing_rationale(self):
+        self_ref = {
+            "relationship_types": ["complements"],
+            "relationships": [
+                {"from": "a", "to": "a", "type": "complements", "reason": "Self."}
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "self-referential"):
+            verify_relationships(self_ref, [{"project_id": "a"}])
+
+        no_reason = {
+            "relationship_types": ["complements"],
+            "relationships": [
+                {"from": "a", "to": "b", "type": "complements", "reason": " "}
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "non-empty rationale"):
+            verify_relationships(no_reason, [{"project_id": "a"}, {"project_id": "b"}])
+
     def test_extracts_inline_markdown_targets(self):
         targets = list(markdown_targets(
             "[guide](docs/guide.md) ![badge](https://github.com/org/repo/actions/workflows/ci.yml/badge.svg)"
