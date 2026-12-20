@@ -14,6 +14,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from scripts.build_public_site import approved_assets, page
+from jsonschema import Draft202012Validator, FormatChecker
 
 def safe_url(value):
     parsed = urlparse(str(value or ""))
@@ -34,8 +35,49 @@ def load_config(path):
             raise ValueError(f"Invalid external link: {link.get('label')}")
     return config
 
-def build(config_path, state_dir, output_dir):
+def load_project_registry(registry_path, relationships_path=None):
+    registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
+    schema = json.loads((REPOSITORY_ROOT / "schemas/project-registry.schema.json").read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    errors = list(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(registry))
+    if errors:
+        first = errors[0]
+        raise ValueError(f"Invalid public project registry at {list(first.path)}: {first.message}")
+    projects = registry["projects"]
+    ids = [project["project_id"] for project in projects]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Public project registry contains duplicate project identifiers")
+    if not relationships_path:
+        raise ValueError("A canonical relationship graph is required with the project registry")
+    graph = json.loads(Path(relationships_path).read_text(encoding="utf-8"))
+    graph_schema = json.loads((REPOSITORY_ROOT / "schemas/project-relationships.schema.json").read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(graph_schema)
+    Draft202012Validator(graph_schema, format_checker=FormatChecker()).validate(graph)
+    known = set(ids)
+    allowed_types = set(graph["relationship_types"])
+    relationships = graph["relationships"]
+    edge_keys = set()
+    for edge in relationships:
+        if edge["from"] not in known or edge["to"] not in known:
+            raise ValueError(f"Relationship references unknown project: {edge}")
+        if edge["from"] == edge["to"]:
+            raise ValueError("Self relationships are not allowed")
+        if edge["type"] not in allowed_types:
+            raise ValueError(f"Unknown relationship type: {edge['type']}")
+        key = (edge["from"], edge["to"], edge["type"])
+        if key in edge_keys:
+            raise ValueError(f"Duplicate relationship: {key}")
+        edge_keys.add(key)
+    return registry, relationships
+
+
+def build(config_path, state_dir, output_dir, registry_path=None, relationships_path=None):
     config = load_config(config_path)
+    registry = None
+    relationships = []
+    if not registry_path:
+        raise ValueError("Pass --registry; project cards must come from the canonical registry")
+    registry, relationships = load_project_registry(registry_path, relationships_path)
     assets = approved_assets(state_dir) if state_dir else []
     output = Path(output_dir)
     if output.exists():
@@ -46,11 +88,21 @@ def build(config_path, state_dir, output_dir):
         return html.escape(str(value or ""), quote=True)
 
     focus = "".join(f'<article class="tile"><h3>{esc(x["title"])}</h3><p>{esc(x["description"])}</p></article>' for x in config["focus"])
-    projects = "".join(
-        f'<article class="project"><p class="eyebrow">{esc(x["category"])}</p><h3>{esc(x["name"])}</h3>'
-        f'<p>{esc(x["description"])}</p><p class="links"><a href="{esc(x["url"])}" target="_blank" rel="noopener noreferrer">Repository ↗</a>'
-        f' <a href="{esc(x["evidence"])}" target="_blank" rel="noopener noreferrer">Evidence ↗</a></p></article>'
-        for x in config["projects"])
+    project_records = registry["projects"]
+
+    def render_project(project):
+        limitations = "".join("<li>" + esc(item) + "</li>" for item in project["limitations"])
+        return (
+            '<article class="project"><p class="eyebrow">' + esc(project["project_kind"]) + "</p>"
+            "<h3>" + esc(project["name"]) + "</h3><p>" + esc(project["summary"]) + "</p>"
+            '<ul class="disclaimers">' + limitations + "</ul>"
+            '<p class="links"><a href="https://github.com/' + esc(project["repository"]) +
+            '" target="_blank" rel="noopener noreferrer">Repository ↗</a> '
+            '<a href="' + esc(project["evidence_url"]) +
+            '" target="_blank" rel="noopener noreferrer">Evidence ↗</a></p></article>'
+        )
+
+    projects = "".join(render_project(project) for project in project_records)
     method = "".join(f'<li><strong>{esc(x["title"])}</strong><span>{esc(x["description"])}</span></li>' for x in config["method"])
     links = "".join(f'<a href="{esc(x["url"])}" target="_blank" rel="noopener noreferrer">{esc(x["label"])} ↗</a>' for x in config["links"])
     disclaimers = "".join(f'<li>{esc(x)}</li>' for x in config["disclaimers"])
@@ -91,15 +143,26 @@ def build(config_path, state_dir, output_dir):
             f'<footer class="wrap">© {esc(config["name"])} · Built from a reviewed public profile configuration. Draft content and private operational records are excluded.</footer>')
     (output / "index.html").write_text(page(config["name"], body, config["intro"]), encoding="utf-8")
     (output / ".nojekyll").write_text("", encoding="utf-8")
-    return {"project_count":len(config["projects"]),"published_article_count":len(assets),"output":str(output)}
+    if registry:
+        (output / "project-registry.json").write_text(
+            json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        (output / "project-relationships.json").write_text(
+            json.dumps({"schema_version": 1, "relationships": relationships}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8"
+        )
+    return {"project_count":len(project_records),"published_article_count":len(assets),
+            "registry_id":registry.get("registry_id") if registry else None,"output":str(output)}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config",default="config/public_portfolio.json")
     parser.add_argument("--state-dir",default="")
     parser.add_argument("--output-dir",required=True)
+    parser.add_argument("--registry",default="")
+    parser.add_argument("--relationships",default="")
     args=parser.parse_args()
-    print(json.dumps(build(args.config,args.state_dir or None,args.output_dir),indent=2))
+    print(json.dumps(build(args.config,args.state_dir or None,args.output_dir,args.registry or None,args.relationships or None),indent=2))
 
 if __name__=="__main__":
     main()

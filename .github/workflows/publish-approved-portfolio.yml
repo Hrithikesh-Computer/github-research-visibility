@@ -61,12 +61,16 @@ jobs:
           python scripts/build_profile_site.py \
             --config config/public_portfolio.json \
             --state-dir private-state/data/ingestion \
+            --registry config/project_registry.json \
+            --relationships config/project_relationships.json \
             --output-dir public-site
 
       - name: Validate generated public site
         run: |
           test -s public-site/index.html
           test -f public-site/.nojekyll
+          test -s public-site/project-registry.json
+          test -s public-site/project-relationships.json
           python - <<'PY'
           from pathlib import Path
           import json
@@ -78,8 +82,12 @@ jobs:
           assert config["name"] in index, "Configured profile name is missing"
           for link in config["links"]:
               assert link["url"] in index, f"Configured link missing: {link['label']}"
+          registry = json.loads(Path("public-site/project-registry.json").read_text(encoding="utf-8"))
+          assert registry["schema_version"] == 1
+          assert all(project["visibility"] == "public" for project in registry["projects"])
+          assert all(project.get("limitations") for project in registry["projects"])
           assert "content_approvals.jsonl" not in index
-          print("Public profile HTML validated against its configuration.")
+          print("Public profile HTML and curated project registry validated.")
           PY
 
       - name: Upload Pages artifact

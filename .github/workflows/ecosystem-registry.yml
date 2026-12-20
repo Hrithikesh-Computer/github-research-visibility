@@ -1,0 +1,64 @@
+name: Ecosystem registry validation
+
+on:
+  pull_request:
+    paths:
+      - "config/project_registry.json"
+      - "config/project_relationships.json"
+      - "config/repositories.json"
+      - "schemas/project-registry.schema.json"
+      - "scripts/validate_ecosystem_registry.py"
+      - ".github/workflows/ecosystem-registry.yml"
+  push:
+    branches: [main]
+    paths:
+      - "config/project_registry.json"
+      - "config/project_relationships.json"
+      - "config/repositories.json"
+      - "schemas/project-registry.schema.json"
+      - "scripts/validate_ecosystem_registry.py"
+      - ".github/workflows/ecosystem-registry.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Validate registry JSON and graph
+        run: python scripts/validate_ecosystem_registry.py
+      - name: Validate registry against JSON Schema
+        run: |
+          python -m pip install --disable-pip-version-check jsonschema==4.26.0
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator, FormatChecker
+
+          schema = json.loads(Path("schemas/project-registry.schema.json").read_text())
+          registry = json.loads(Path("config/project_registry.json").read_text())
+          Draft202012Validator.check_schema(schema)
+          Draft202012Validator(schema, format_checker=FormatChecker()).validate(registry)
+          print("Public project registry conforms to JSON Schema.")
+          PY
+      - name: Validate public registry URLs
+        run: |
+          python - <<'PY'
+          import json
+          from urllib.parse import urlparse
+          from pathlib import Path
+
+          registry = json.loads(Path("config/project_registry.json").read_text())
+          for project in registry["projects"]:
+              repo = project["repository"]
+              assert repo.startswith("Hrithikesh-Computer/"), repo
+              for key in ("evidence_url",):
+                  url = urlparse(project[key])
+                  assert url.scheme == "https" and url.netloc == "github.com", (project["project_id"], key)
+          print("Registry URLs use canonical HTTPS GitHub locations.")
+          PY

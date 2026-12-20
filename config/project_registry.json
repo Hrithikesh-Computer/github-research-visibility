@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "registry_id": "ritikesh-public-engineering-ecosystem",
+  "owner": "Hrithikesh-Computer",
+  "visibility_policy": {
+    "public_registry_contains_only_public_repositories": true,
+    "private_project_metadata_location": "private-state-repository",
+    "private_source_ingestion_enabled": false,
+    "private_code_or_operational_data_must_never_be_exported": true
+  },
+  "projects": [
+    {
+      "project_id": "agentic-ai-systems",
+      "name": "Agentic AI Systems Engineering",
+      "repository": "Hrithikesh-Computer/production-agentic-ai",
+      "visibility": "public",
+      "project_kind": "engineering-research",
+      "status": "active-research",
+      "summary": "Research and bounded reference implementations for agent authority, approvals, response delivery, recovery and failure semantics.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/production-agentic-ai/blob/main/docs/EVIDENCE.md",
+      "limitations": [
+        "Not a deployed end-to-end agent",
+        "No live CRM or live model integration claim"
+      ]
+    },
+    {
+      "project_id": "llm-api-resilience",
+      "name": "LLM API Resilience",
+      "repository": "Hrithikesh-Computer/llm-api-resilience",
+      "visibility": "public",
+      "project_kind": "engineering-poc",
+      "status": "proof-of-concept",
+      "summary": "Provider-independent LLM client boundaries, capability policies, bounded transport and offline contract tests.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/llm-api-resilience/blob/main/docs/EVIDENCE.md",
+      "limitations": [
+        "Offline tests do not prove live provider compatibility",
+        "No production reliability claim"
+      ]
+    },
+    {
+      "project_id": "problem-solving-research",
+      "name": "Hard Problems, Pólya's Way",
+      "repository": "Hrithikesh-Computer/hard-problems-polya",
+      "visibility": "public",
+      "project_kind": "research",
+      "status": "implemented-reference",
+      "summary": "A structured problem-solving workflow with references, invariants, correctness arguments, tests and independent re-solving.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/hard-problems-polya/blob/main/docs/EVIDENCE.md",
+      "limitations": [
+        "Tracker states are conservative",
+        "No claim that every tracked problem is solved"
+      ]
+    },
+    {
+      "project_id": "algorithm-correctness",
+      "name": "Median Variants Through Pólya's Method",
+      "repository": "Hrithikesh-Computer/median-two-sorted-arrays-polya",
+      "visibility": "public",
+      "project_kind": "research",
+      "status": "implemented-reference",
+      "summary": "Focused study of median and order-statistic contract variants with differential tests and explicit input semantics.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/median-two-sorted-arrays-polya/blob/main/docs/EVIDENCE.md",
+      "limitations": [
+        "Educational study, not a universal algorithm or production performance guarantee"
+      ]
+    },
+    {
+      "project_id": "research-prerequisites",
+      "name": "Research Prerequisites for Domain Researchers",
+      "repository": "Hrithikesh-Computer/research-prerequisites",
+      "visibility": "public",
+      "project_kind": "research-methodology",
+      "status": "reference-guide",
+      "summary": "Domain-agnostic research skills, methods, tools, ethics and reproducibility guidance.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/research-prerequisites",
+      "limitations": [
+        "A guide and self-assessment resource, not a certification or substitute for domain expertise"
+      ]
+    },
+    {
+      "project_id": "engineering-portfolio",
+      "name": "GitHub Profile and Engineering Index",
+      "repository": "Hrithikesh-Computer/Hrithikesh-Computer",
+      "visibility": "public",
+      "project_kind": "portfolio",
+      "status": "published",
+      "summary": "Public entry point for selected engineering work, research index and portfolio evidence.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer",
+      "limitations": [
+        "Descriptions must remain aligned with canonical project evidence"
+      ]
+    },
+    {
+      "project_id": "github-research-visibility",
+      "name": "GitHub Research Visibility",
+      "repository": "Hrithikesh-Computer/github-research-visibility",
+      "visibility": "public",
+      "project_kind": "engineering-intelligence",
+      "status": "implemented-reference",
+      "summary": "A source-linked workflow for curating public GitHub activity into evidence records, engineering knowledge, and human-reviewed portfolio and publishing drafts.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/docs/END_TO_END_USER_GUIDE.md",
+      "limitations": [
+        "Public repository activity does not prove correctness, deployment, performance, or business impact",
+        "Operational state remains in a separate private repository",
+        "Generated portfolio and social content remains draft-only until exact-revision human approval"
+      ]
+    }
+  ],
+  "metadata_contract": {
+    "required_fields": [
+      "project_id",
+      "name",
+      "repository",
+      "visibility",
+      "project_kind",
+      "status",
+      "summary",
+      "evidence_url",
+      "limitations"
+    ],
+    "project_id_pattern": "lowercase-kebab-case",
+    "repository_format": "owner/name",
+    "allowed_visibility": [
+      "public"
+    ],
+    "status_is_not_evidence_level": true,
+    "limitations_required": true
+  }
+}

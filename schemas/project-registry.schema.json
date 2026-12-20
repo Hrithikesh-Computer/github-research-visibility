@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/project-registry.schema.json",
+  "title": "Public project registry",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "registry_id",
+    "owner",
+    "visibility_policy",
+    "projects",
+    "metadata_contract"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "registry_id": {
+      "type": "string"
+    },
+    "owner": {
+      "type": "string"
+    },
+    "visibility_policy": {
+      "type": "object",
+      "required": [
+        "public_registry_contains_only_public_repositories",
+        "private_source_ingestion_enabled"
+      ],
+      "properties": {
+        "public_registry_contains_only_public_repositories": {
+          "const": true
+        },
+        "private_source_ingestion_enabled": {
+          "const": false
+        }
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "name",
+          "repository",
+          "visibility",
+          "project_kind",
+          "status",
+          "summary",
+          "evidence_url",
+          "limitations"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repository": {
+            "type": "string",
+            "pattern": "^[^/]+/[^/]+$"
+          },
+          "visibility": {
+            "const": "public"
+          },
+          "project_kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "limitations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "metadata_contract": {
+      "type": "object",
+      "required": [
+        "required_fields",
+        "project_id_pattern",
+        "repository_format",
+        "allowed_visibility",
+        "status_is_not_evidence_level",
+        "limitations_required"
+      ],
+      "properties": {
+        "required_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "project_id_pattern": {
+          "type": "string"
+        },
+        "repository_format": {
+          "type": "string"
+        },
+        "allowed_visibility": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "public"
+            ]
+          }
+        },
+        "status_is_not_evidence_level": {
+          "type": "boolean"
+        },
+        "limitations_required": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

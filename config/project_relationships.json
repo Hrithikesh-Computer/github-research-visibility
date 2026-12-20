@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "relationship_types": [
+    "methodology_for",
+    "implements_pattern_from",
+    "focused_study_of",
+    "complements",
+    "showcases",
+    "feeds_research_questions"
+  ],
+  "relationships": [
+    {
+      "from": "research-prerequisites",
+      "to": "agentic-ai-systems",
+      "type": "methodology_for",
+      "reason": "Research design, reproducibility, evaluation and evidence appraisal."
+    },
+    {
+      "from": "research-prerequisites",
+      "to": "llm-api-resilience",
+      "type": "methodology_for",
+      "reason": "Contract testing, failure analysis and experimental design."
+    },
+    {
+      "from": "research-prerequisites",
+      "to": "problem-solving-research",
+      "type": "complements",
+      "reason": "General research practice complements the Pólya problem-solving workflow."
+    },
+    {
+      "from": "problem-solving-research",
+      "to": "algorithm-correctness",
+      "type": "focused_study_of",
+      "reason": "The focused median study is the detailed case study within the broader problem-solving practice."
+    },
+    {
+      "from": "agentic-ai-systems",
+      "to": "llm-api-resilience",
+      "type": "complements",
+      "reason": "Agent orchestration and authority boundaries meet provider interface and transport boundaries."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "agentic-ai-systems",
+      "type": "showcases",
+      "reason": "Public navigation to canonical engineering evidence."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "llm-api-resilience",
+      "type": "showcases",
+      "reason": "Public navigation to canonical engineering evidence."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "research-prerequisites",
+      "type": "showcases",
+      "reason": "Public navigation to the research-methodology foundation."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "github-research-visibility",
+      "type": "showcases",
+      "reason": "Public navigation to the evidence and review workflow behind the curated project catalog."
+    },
+    {
+      "from": "github-research-visibility",
+      "to": "engineering-portfolio",
+      "type": "feeds_research_questions",
+      "reason": "Approved public evidence and cross-project mappings inform portfolio draft suggestions; publication remains separately reviewed."
+    }
+  ]
+}
