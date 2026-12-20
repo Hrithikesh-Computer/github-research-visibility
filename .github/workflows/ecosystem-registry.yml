@@ -30,7 +30,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Validate registry JSON and graph
+      - name: Validate registry and verify live GitHub visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python scripts/validate_ecosystem_registry.py
       - name: Validate registry against JSON Schema
         run: |
@@ -45,20 +47,4 @@ jobs:
           Draft202012Validator.check_schema(schema)
           Draft202012Validator(schema, format_checker=FormatChecker()).validate(registry)
           print("Public project registry conforms to JSON Schema.")
-          PY
-      - name: Validate public registry URLs
-        run: |
-          python - <<'PY'
-          import json
-          from urllib.parse import urlparse
-          from pathlib import Path
-
-          registry = json.loads(Path("config/project_registry.json").read_text())
-          for project in registry["projects"]:
-              repo = project["repository"]
-              assert repo.startswith("Hrithikesh-Computer/"), repo
-              for key in ("evidence_url",):
-                  url = urlparse(project[key])
-                  assert url.scheme == "https" and url.netloc == "github.com", (project["project_id"], key)
-          print("Registry URLs use canonical HTTPS GitHub locations.")
           PY
