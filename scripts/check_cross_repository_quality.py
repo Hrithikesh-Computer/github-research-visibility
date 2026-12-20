@@ -85,7 +85,14 @@ def verify_github_link(url: str, known_repositories: set[str]) -> None:
     if len(parts) >= 5 and parts[2] in {"blob", "tree"}:
         ref, path = parts[3], "/".join(parts[4:])
         payload = request_json(api_path(repository, path, ref))
-        if payload.get("path") != path or payload.get("type") not in {"file", "dir"}:
+        if isinstance(payload, list):
+            if parts[2] != "tree":
+                raise ValueError(f"Expected a file but GitHub returned a directory: {url}")
+        elif (
+            not isinstance(payload, dict)
+            or payload.get("path") != path
+            or payload.get("type") not in {"file", "dir"}
+        ):
             raise ValueError(f"Broken GitHub evidence link: {url}")
     elif len(parts) >= 3 and parts[2] in {"issues", "pull", "discussions", "releases"}:
         endpoint = {"issues": "issues", "pull": "pulls", "discussions": "discussions", "releases": "releases"}[parts[2]]
