@@ -56,6 +56,18 @@
       "to": "research-prerequisites",
       "type": "showcases",
       "reason": "Public navigation to the research-methodology foundation."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "github-research-visibility",
+      "type": "showcases",
+      "reason": "Public navigation to the evidence and review workflow behind the curated project catalog."
+    },
+    {
+      "from": "github-research-visibility",
+      "to": "engineering-portfolio",
+      "type": "feeds_research_questions",
+      "reason": "Approved public evidence and cross-project mappings inform portfolio draft suggestions; publication remains separately reviewed."
     }
   ]
 }
