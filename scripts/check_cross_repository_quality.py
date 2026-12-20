@@ -262,7 +262,20 @@ def main() -> int:
         repository = project["repository"]
         metadata = verify_public_repository(repository)
         readme, link_count = verify_readme(repository, repositories, supporting_repositories)
-        documentation_links = verify_documentation(repository, repositories, metadata.get("default_branch") or "main", supporting_repositories)
+        # In pull-request workflows, inspect this repository's proposed branch rather
+        # than its unchanged default branch. Other ecosystem repositories remain
+        # pinned to their live default branches.
+        default_branch = metadata.get("default_branch") or "main"
+        workflow_repository = os.environ.get("GITHUB_REPOSITORY", "").casefold()
+        workflow_head_ref = os.environ.get("GITHUB_HEAD_REF", "").strip()
+        scan_branch = (
+            workflow_head_ref
+            if workflow_head_ref and repository.casefold() == workflow_repository
+            else default_branch
+        )
+        documentation_links = verify_documentation(
+            repository, repositories, scan_branch, supporting_repositories
+        )
         verify_evidence_ledger(repository, project["evidence_url"])
         name_terms = significant_words(project["name"])
         readme_terms = significant_words(readme)
