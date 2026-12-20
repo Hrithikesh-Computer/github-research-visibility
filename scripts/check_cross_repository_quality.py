@@ -70,7 +70,7 @@ def verify_public_repository(repository: str) -> dict:
     return payload
 
 
-def verify_github_link(url: str, known_repositories: set[str]) -> None:
+def verify_github_link(url: str, known_repositories: set[str], supporting_repositories: set[str] | None = None) -> None:
     parsed = urlparse(url)
     parts = [part for part in parsed.path.split("/") if part]
     if parsed.netloc.casefold() not in {"github.com", "www.github.com"}:
@@ -78,11 +78,12 @@ def verify_github_link(url: str, known_repositories: set[str]) -> None:
     if len(parts) < 2 or parts[0].casefold() != OWNER.casefold():
         return
     repository = f"{parts[0]}/{parts[1]}"
-    if repository not in known_repositories:
+    supporting_repositories = supporting_repositories or set()
+    if repository not in known_repositories and repository not in supporting_repositories:
         # Links to the account profile itself are valid; unknown repo links are not.
         if len(parts) == 2 and repository.casefold() == OWNER.casefold():
             return
-        raise ValueError(f"README links to repository outside public registry: {url}")
+        raise ValueError(f"GitHub link targets repository outside approved public allowlists: {url}")
     verify_public_repository(repository)
     if len(parts) >= 5 and parts[2] in {"blob", "tree"}:
         ref, path = parts[3], "/".join(parts[4:])
@@ -102,7 +103,7 @@ def verify_github_link(url: str, known_repositories: set[str]) -> None:
             request_json(f"{API}/repos/{repository}/{endpoint}/{parts[3]}")
 
 
-def verify_readme(repository: str, known_repositories: set[str]) -> tuple[str, int]:
+def verify_readme(repository: str, known_repositories: set[str], supporting_repositories: set[str] | None = None) -> tuple[str, int]:
     readme = read_repo_file(repository, "README.md")
     links = 0
     for match in MARKDOWN_LINK.finditer(readme):
@@ -111,7 +112,7 @@ def verify_readme(repository: str, known_repositories: set[str]) -> tuple[str, i
             continue
         parsed = urlparse(target)
         if parsed.scheme in {"http", "https"}:
-            verify_github_link(target, known_repositories)
+            verify_github_link(target, known_repositories, supporting_repositories)
         elif not parsed.scheme:
             path = target.split("#", 1)[0].split("?", 1)[0]
             if path:
@@ -146,14 +147,14 @@ def markdown_targets(markdown: str):
             yield target
 
 
-def verify_markdown_file(repository: str, path: str, content: str, known_repositories: set[str], branch: str) -> int:
+def verify_markdown_file(repository: str, path: str, content: str, known_repositories: set[str], branch: str, supporting_repositories: set[str] | None = None) -> int:
     checked = 0
     for target in markdown_targets(content):
         if target.startswith(("mailto:", "tel:", "#")):
             continue
         parsed = urlparse(target)
         if parsed.scheme in {"http", "https"}:
-            verify_github_link(target, known_repositories)
+            verify_github_link(target, known_repositories, supporting_repositories)
         elif not parsed.scheme:
             relative = parsed.path.split("#", 1)[0].split("?", 1)[0]
             if relative:
@@ -165,7 +166,7 @@ def verify_markdown_file(repository: str, path: str, content: str, known_reposit
     return checked
 
 
-def verify_documentation(repository: str, known_repositories: set[str], branch: str) -> int:
+def verify_documentation(repository: str, known_repositories: set[str], branch: str, supporting_repositories: set[str] | None = None) -> int:
     """Check README and Markdown under docs/ without enumerating account repositories."""
     tree = request_json(f"{API}/repos/{repository}/git/trees/{quote(branch, safe='')}?recursive=1")
     if tree.get("truncated"):
@@ -181,7 +182,7 @@ def verify_documentation(repository: str, known_repositories: set[str], branch: 
         content = request_text(
             f"https://raw.githubusercontent.com/{repository}/{quote(branch, safe='')}/{quote(path, safe='/')}"
         )
-        total += verify_markdown_file(repository, path, content, known_repositories, branch)
+        total += verify_markdown_file(repository, path, content, known_repositories, branch, supporting_repositories)
     return total
 
 
@@ -226,18 +227,25 @@ def main() -> int:
 
     projects = registry["projects"]
     repositories = {project["repository"] for project in projects}
+    supporting_repositories = set(registry.get("supporting_public_repositories", []))
+    if repositories & supporting_repositories:
+        raise ValueError("Supporting repositories must not duplicate canonical project repositories")
+    if any(not repo.startswith(OWNER + "/") for repo in supporting_repositories):
+        raise ValueError("Supporting repository is outside the approved owner")
+    for repository in supporting_repositories:
+        verify_public_repository(repository)
     if len(repositories) != len(projects):
         raise ValueError("Duplicate repository in public project registry")
     if any(not repo.startswith(OWNER + "/") for repo in repositories):
         raise ValueError("Registry contains repository outside the approved owner")
 
-    profile, profile_links = verify_readme(PROFILE_REPO, repositories)
-    profile_doc_links = verify_documentation(PROFILE_REPO, repositories, "main")
+    profile, profile_links = verify_readme(PROFILE_REPO, repositories, supporting_repositories)
+    profile_doc_links = verify_documentation(PROFILE_REPO, repositories, "main", supporting_repositories)
     for project in projects:
         repository = project["repository"]
         metadata = verify_public_repository(repository)
-        readme, link_count = verify_readme(repository, repositories)
-        documentation_links = verify_documentation(repository, repositories, metadata.get("default_branch") or "main")
+        readme, link_count = verify_readme(repository, repositories, supporting_repositories)
+        documentation_links = verify_documentation(repository, repositories, metadata.get("default_branch") or "main", supporting_repositories)
         verify_evidence_ledger(repository, project["evidence_url"])
         name_terms = significant_words(project["name"])
         readme_terms = significant_words(readme)
