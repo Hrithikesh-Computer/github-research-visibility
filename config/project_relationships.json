@@ -68,6 +68,18 @@
       "to": "engineering-portfolio",
       "type": "feeds_research_questions",
       "reason": "Approved public evidence and cross-project mappings inform portfolio draft suggestions; publication remains separately reviewed."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "problem-solving-research",
+      "type": "showcases",
+      "reason": "Public navigation to the broader Pólya-style problem-solving workflow and its evidence."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "algorithm-correctness",
+      "type": "showcases",
+      "reason": "Public navigation to the focused median and order-statistic contract study."
     }
   ]
 }
