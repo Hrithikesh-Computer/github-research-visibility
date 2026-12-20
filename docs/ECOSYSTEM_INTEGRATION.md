@@ -31,7 +31,7 @@ This repository owns the canonical public project catalog, relationship graph, a
 The private React portfolio repository consumes the public registry through `src/services/publicProjectRegistry.js`.
 
 - It fetches `config/project_registry.json` from this repository's `main` branch using the public raw-content URL.
-- It validates the schema version, project collection, required display fields, public visibility, unique project IDs, and non-empty limitations before rendering.
+- It validates the schema version, project collection, required display fields, public visibility, unique project IDs, and non-empty limitations before rendering. The canonical registry CI additionally queries GitHub's repository API for every curated project and fails closed unless GitHub confirms the exact repository is public.
 - `src/components/EcosystemSection.js` renders project summaries, repository links, evidence links, and stated limitations.
 - The service keeps an in-memory cache for ten minutes. The app fetches the registry when it mounts; it does not continuously poll for registry changes.
 - If the registry cannot be fetched or validated, the ecosystem section is omitted and the rest of the portfolio continues to render. Curated portfolio content does not depend on registry availability.
@@ -68,9 +68,10 @@ The registry and graph in this repository are the source of truth. Firebase read
 
 1. Update the project record and, if needed, its typed relationships in a reviewed change.
 2. Run `python scripts/validate_ecosystem_registry.py` and the JSON Schema validation workflow.
-3. Confirm each repository is public and each evidence URL points to the canonical source repository.
-4. Merge the registry change to `main`.
-5. Firebase will read the new registry on a subsequent fresh app load (subject to its in-memory cache).
-6. Review and explicitly dispatch `publish-approved-portfolio.yml` with `PUBLISH` if the GitHub Pages snapshot should be updated.
+3. The validator checks every exact repository coordinate against GitHub's repository API; API errors, missing repositories, owner mismatches, or non-public visibility fail the check. The workflow passes its GitHub Actions token through the environment and does not persist it.
+4. Confirm each evidence URL points to the canonical source repository.
+5. Merge the registry change to `main`.
+6. Firebase will read the new registry on a subsequent fresh app load (subject to its in-memory cache).
+7. Review and explicitly dispatch `publish-approved-portfolio.yml` with `PUBLISH` if the GitHub Pages snapshot should be updated.
 
 This procedure keeps registry edits reviewable and avoids silently publishing a generated draft.
