@@ -24,7 +24,7 @@ The system is evidence-led, not an autonomous technical author. Repository activ
 
 Create a separate private repository, currently configured as:
 
-`Hrithikesh-Computer/github-research-visibility-state`
+the private repository configured in the `STATE_REPOSITORY` variable
 
 In the **application repository** → Settings → Secrets and variables → Actions, configure:
 
@@ -162,8 +162,8 @@ The durable records are stored under `data/ingestion/` in the private state repo
 
 Open the **private state repository** (not the public application repository):
 
-- [Content asset bodies](https://github.com/Hrithikesh-Computer/github-research-visibility-state/tree/main/data/ingestion/content/assets) — open the Markdown files to read the actual generated drafts.
-- [Content records and manifest](https://github.com/Hrithikesh-Computer/github-research-visibility-state/tree/main/data/ingestion/content) — inspect `content_assets.jsonl` for asset IDs, revisions and body locations.
+- In the private state repository configured by `STATE_REPOSITORY`, open `data/ingestion/content/assets/` to read the generated Markdown drafts.
+- In that same repository, open `data/ingestion/content/` and inspect `content_assets.jsonl` for asset IDs, revisions and body locations. Navigate to the private repository through GitHub using an account with the required access; this public guide intentionally does not expose a direct link to private state.
 - In the same `content` directory, inspect `content_claims.jsonl` for claim-to-evidence mappings and `content_approvals.jsonl` for approval projections.
 
 **Practical review sequence:** open an asset body in `assets/`, follow its source/evidence references, then use the manifest to copy the exact `asset_id` and `asset_revision`. The Human approval workflow records review decisions for that exact revision; it is not an article editor and does not provide a visual draft browser.
@@ -185,7 +185,7 @@ The dashboard workflow builds from private state on an ephemeral runner. It inte
 
 Use this sequence to inspect one generated article without exposing private operational state:
 
-1. Open the private state's [content asset bodies](https://github.com/Hrithikesh-Computer/github-research-visibility-state/tree/main/data/ingestion/content/assets).
+1. In the private state repository configured by `STATE_REPOSITORY`, open `data/ingestion/content/assets/` and choose a Markdown body.
 2. Choose one Markdown body and copy its exact `asset_id` and `asset_revision` from the content manifest.
 3. Follow each linked source commit or pull request. Confirm that the article's statements are supported by the referenced changes; a commit message alone is not proof of intent or impact.
 4. Compare the body with `content_claims.jsonl` and verify that every material technical claim has an evidence reference.
