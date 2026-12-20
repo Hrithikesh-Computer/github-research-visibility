@@ -1,0 +1,41 @@
+name: Cross-repository quality gate
+
+on:
+  pull_request:
+    paths:
+      - "config/project_registry.json"
+      - "README.md"
+      - "scripts/check_cross_repository_quality.py"
+      - ".github/workflows/cross-repository-quality.yml"
+  push:
+    branches: [main]
+    paths:
+      - "config/project_registry.json"
+      - "README.md"
+      - "scripts/check_cross_repository_quality.py"
+      - ".github/workflows/cross-repository-quality.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-repository-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-ecosystem:
+    name: Verify public project ecosystem
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Verify registry, repository visibility, README links, project names, CI badges and portfolio endpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check_cross_repository_quality.py
