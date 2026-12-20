@@ -50,7 +50,7 @@ class ProfileSiteTests(unittest.TestCase):
             }]
         }), encoding="utf-8")
 
-    def write_relationships(self, target="sample"):
+    def write_relationships(self, target=None):
         self.relationships.write_text(json.dumps({
             "schema_version": 1, "relationship_types": ["complements"],
             "relationships": [{
