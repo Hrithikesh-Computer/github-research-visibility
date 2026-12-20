@@ -47,16 +47,27 @@ def load_project_registry(registry_path, relationships_path=None):
     ids = [project["project_id"] for project in projects]
     if len(ids) != len(set(ids)):
         raise ValueError("Public project registry contains duplicate project identifiers")
-    relationships = []
-    if relationships_path:
-        graph = json.loads(Path(relationships_path).read_text(encoding="utf-8"))
-        known = set(ids)
-        for edge in graph.get("relationships", []):
-            if edge.get("from") not in known or edge.get("to") not in known:
-                raise ValueError(f"Relationship references unknown project: {edge}")
-            if edge.get("from") == edge.get("to"):
-                raise ValueError("Self relationships are not allowed")
-            relationships.append(edge)
+    if not relationships_path:
+        raise ValueError("A canonical relationship graph is required with the project registry")
+    graph = json.loads(Path(relationships_path).read_text(encoding="utf-8"))
+    graph_schema = json.loads((REPOSITORY_ROOT / "schemas/project-relationships.schema.json").read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(graph_schema)
+    Draft202012Validator(graph_schema, format_checker=FormatChecker()).validate(graph)
+    known = set(ids)
+    allowed_types = set(graph["relationship_types"])
+    relationships = graph["relationships"]
+    edge_keys = set()
+    for edge in relationships:
+        if edge["from"] not in known or edge["to"] not in known:
+            raise ValueError(f"Relationship references unknown project: {edge}")
+        if edge["from"] == edge["to"]:
+            raise ValueError("Self relationships are not allowed")
+        if edge["type"] not in allowed_types:
+            raise ValueError(f"Unknown relationship type: {edge['type']}")
+        key = (edge["from"], edge["to"], edge["type"])
+        if key in edge_keys:
+            raise ValueError(f"Duplicate relationship: {key}")
+        edge_keys.add(key)
     return registry, relationships
 
 
@@ -64,8 +75,9 @@ def build(config_path, state_dir, output_dir, registry_path=None, relationships_
     config = load_config(config_path)
     registry = None
     relationships = []
-    if registry_path:
-        registry, relationships = load_project_registry(registry_path, relationships_path)
+    if not registry_path:
+        raise ValueError("Pass --registry; project cards must come from the canonical registry")
+    registry, relationships = load_project_registry(registry_path, relationships_path)
     assets = approved_assets(state_dir) if state_dir else []
     output = Path(output_dir)
     if output.exists():
@@ -76,12 +88,7 @@ def build(config_path, state_dir, output_dir, registry_path=None, relationships_
         return html.escape(str(value or ""), quote=True)
 
     focus = "".join(f'<article class="tile"><h3>{esc(x["title"])}</h3><p>{esc(x["description"])}</p></article>' for x in config["focus"])
-    project_records = registry["projects"] if registry else [
-        {"project_id": x.get("name", ""), "name": x["name"], "project_kind": x["category"],
-         "summary": x["description"], "repository": x["url"].removeprefix("https://github.com/"),
-         "evidence_url": x["evidence"], "limitations": []}
-        for x in config["projects"]
-    ]
+    project_records = registry["projects"]
 
     def render_project(project):
         limitations = "".join("<li>" + esc(item) + "</li>" for item in project["limitations"])
