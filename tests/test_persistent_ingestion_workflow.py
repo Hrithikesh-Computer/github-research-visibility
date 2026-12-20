@@ -39,8 +39,10 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         self.assertNotIn("push -f ", self.workflow)
         self.assertNotIn("push --force", self.workflow)
 
-    def test_write_permission_is_scoped_to_contents(self):
-        self.assertIn("permissions:" + chr(10) + "  contents: write", self.workflow)
+    def test_github_token_is_read_only_and_state_writes_use_dedicated_token(self):
+        self.assertIn("permissions:" + chr(10) + "  contents: read", self.workflow)
+        self.assertNotIn("permissions:" + chr(10) + "  contents: write", self.workflow)
+        self.assertIn("GH_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}", self.workflow)
 
 
 if __name__ == "__main__":
