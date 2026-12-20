@@ -6,6 +6,7 @@ on:
       - "config/project_registry.json"
       - "README.md"
       - "scripts/check_cross_repository_quality.py"
+      - "tests/test_cross_repository_quality.py"
       - ".github/workflows/cross-repository-quality.yml"
   push:
     branches: [main]
@@ -35,7 +36,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Verify registry, repository visibility, README links, project names, CI badges and portfolio endpoint
+      - name: Test quality gate rules
+        run: python -m unittest discover -s tests -p "test_cross_repository_quality.py" -v
+      - name: Verify registry, repository visibility, README links, project names, CI badges, evidence ledgers and portfolio endpoint
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/check_cross_repository_quality.py
