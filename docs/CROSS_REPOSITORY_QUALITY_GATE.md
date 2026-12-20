@@ -33,3 +33,6 @@ For authenticated GitHub API requests, set `GH_TOKEN` or `GITHUB_TOKEN` to a rea
 ## Failure behavior
 
 The job fails closed when a declared public repository is not public, a checked link cannot be resolved, a CI badge names a missing workflow, or the registry privacy policy changes unexpectedly. Rate limits and transient GitHub/network failures also fail the run; rerun after the service recovers rather than bypassing validation.
+
+
+Human review is required for claim meaning and evidence maturity. Use [the evidence claim review checklist](EVIDENCE_CLAIM_REVIEW_CHECKLIST.md) before promoting project claims into public-facing summaries.
