@@ -89,6 +89,21 @@
       "limitations": [
         "Descriptions must remain aligned with canonical project evidence"
       ]
+    },
+    {
+      "project_id": "github-research-visibility",
+      "name": "GitHub Research Visibility",
+      "repository": "Hrithikesh-Computer/github-research-visibility",
+      "visibility": "public",
+      "project_kind": "engineering-intelligence",
+      "status": "implemented-reference",
+      "summary": "A source-linked workflow for curating public GitHub activity into evidence records, engineering knowledge, and human-reviewed portfolio and publishing drafts.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/docs/END_TO_END_USER_GUIDE.md",
+      "limitations": [
+        "Public repository activity does not prove correctness, deployment, performance, or business impact",
+        "Operational state remains in a separate private repository",
+        "Generated portfolio and social content remains draft-only until exact-revision human approval"
+      ]
     }
   ],
   "metadata_contract": {
