@@ -35,8 +35,15 @@ def main() -> int:
         # A curated public project may intentionally be excluded from event polling.
         if project["repository"].startswith("Hrithikesh-Computer/") and project["repository"] not in allowed:
             print(f"INFO: curated project not event-ingested: {project['repository']}")
+    allowed_types = set(graph.get("relationship_types", []))
+    if not allowed_types:
+        raise SystemExit("relationship_types must be a non-empty list")
     edge_keys = set()
     for edge in graph.get("relationships", []):
+        if edge.get("type") not in allowed_types:
+            raise SystemExit(f"unknown relationship type: {edge.get('type')!r}")
+        if not edge.get("reason", "").strip():
+            raise SystemExit(f"relationship must include a reason: {edge}")
         if edge.get("from") not in known or edge.get("to") not in known:
             raise SystemExit(f"relationship references unknown project: {edge}")
         if edge.get("from") == edge.get("to"):
@@ -47,8 +54,16 @@ def main() -> int:
         edge_keys.add(key)
     if ingestion.get("private_repository_ingestion", {}).get("enabled") is not False:
         raise SystemExit("private repository ingestion must remain disabled")
-    if registry.get("visibility_policy", {}).get("private_source_ingestion_enabled") is not False:
+    policy = registry.get("visibility_policy", {})
+    if policy.get("private_source_ingestion_enabled") is not False:
         raise SystemExit("public registry must not enable private ingestion")
+    contract = registry.get("metadata_contract", {})
+    required_fields = set(contract.get("required_fields", []))
+    expected_fields = {"project_id", "name", "repository", "visibility", "project_kind", "status", "summary", "evidence_url", "limitations"}
+    if required_fields != expected_fields:
+        raise SystemExit("metadata_contract.required_fields does not match the registry record contract")
+    if contract.get("status_is_not_evidence_level") is not True or contract.get("limitations_required") is not True:
+        raise SystemExit("metadata contract must separate status from evidence and require limitations")
     print(f"Validated {len(projects)} public projects and {len(edge_keys)} relationships.")
     return 0
 
