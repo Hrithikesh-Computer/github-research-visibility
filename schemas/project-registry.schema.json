@@ -91,7 +91,48 @@
         },
         "additionalProperties": true
       }
+    },
+    "metadata_contract": {
+      "type": "object",
+      "required": [
+        "required_fields",
+        "project_id_pattern",
+        "repository_format",
+        "allowed_visibility",
+        "status_is_not_evidence_level",
+        "limitations_required"
+      ],
+      "properties": {
+        "required_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "project_id_pattern": {
+          "type": "string"
+        },
+        "repository_format": {
+          "type": "string"
+        },
+        "allowed_visibility": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "public"
+            ]
+          }
+        },
+        "status_is_not_evidence_level": {
+          "type": "boolean"
+        },
+        "limitations_required": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     }
   },
-  "additionalProperties": true
+  "additionalProperties": false
 }
