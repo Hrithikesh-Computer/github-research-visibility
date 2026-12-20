@@ -7,7 +7,7 @@ import os
 import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,6 +126,49 @@ def verify_repository_is_public(repository: str, token: str | None = None) -> No
         raise RuntimeError(f"GitHub does not confirm {repository} is public")
 
 
+
+def verify_evidence_target(evidence_url: str, repository: str, token: str | None = None) -> None:
+    """Fail closed unless an evidence URL resolves inside its declared repository."""
+    parsed = urlparse(evidence_url)
+    segments = [part for part in parsed.path.split("/") if part]
+    if len(segments) == 2:
+        if "/".join(segments).casefold() != repository.casefold():
+            raise RuntimeError(f"evidence URL does not identify {repository}")
+        return
+    if (
+        len(segments) < 5
+        or "/".join(segments[:2]).casefold() != repository.casefold()
+        or segments[2] not in {"blob", "tree"}
+    ):
+        raise RuntimeError(f"unsupported evidence URL target: {evidence_url}")
+
+    ref = segments[3]
+    path = "/".join(segments[4:])
+    if not path:
+        raise RuntimeError(f"evidence URL has no target path: {evidence_url}")
+    api_url = (
+        GITHUB_API + repository + "/contents/" + quote(path, safe="/")
+        + "?ref=" + quote(ref, safe="")
+    )
+    request = Request(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            **({"Authorization": f"Bearer {token}"} if token else {}),
+        },
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            f"evidence target does not resolve for {repository}: {evidence_url}: {exc}"
+        ) from exc
+    if payload.get("path") != path or payload.get("type") not in {"file", "dir"}:
+        raise RuntimeError(f"GitHub returned an unexpected evidence target: {evidence_url}")
+
+
 def validate_relationships(graph: dict, project_ids: set[str]) -> int:
     """Validate typed project relationships and return their count."""
     allowed_types = set(graph.get("relationship_types", []))
@@ -164,7 +207,8 @@ def main() -> int:
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     for project in projects:
         verify_repository_is_public(project["repository"], token)
-        print(f"Verified public repository: {project['repository']}")
+        verify_evidence_target(project["evidence_url"], project["repository"], token)
+        print(f"Verified public repository and evidence target: {project['repository']}")
     edge_count = validate_relationships(
         graph, {project["project_id"] for project in projects}
     )
