@@ -1,7 +1,7 @@
 # GitHub Research Visibility — End-to-End User Guide
 
 **Repository:** [Hrithikesh-Computer/github-research-visibility](https://github.com/Hrithikesh-Computer/github-research-visibility)  
-**Last checked:** 19 December 2026  
+**Last checked:** 20 December 2026  
 **Audience:** Repository owner / operator
 
 This guide describes the workflows and configuration present in the repository's `main` branch when this document was written. It separates the core private-state engineering-intelligence pipeline from the independent daily-PDF report workflow. Workflow definitions are the source of truth for schedules and dispatch inputs; runbooks explain their intended behavior.
