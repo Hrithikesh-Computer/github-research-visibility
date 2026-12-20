@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out platform code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
 
@@ -31,7 +31,7 @@ jobs:
           test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
           test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_WRITE_TOKEN."; exit 1; }
       - name: Check out ingestion and analysis state
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ vars.STATE_REPOSITORY }}
           ref: main
