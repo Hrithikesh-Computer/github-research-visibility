@@ -112,7 +112,10 @@ def verify_readme(repository: str, known_repositories: set[str], supporting_repo
             continue
         parsed = urlparse(target)
         if parsed.scheme in {"http", "https"}:
-            verify_github_link(target, known_repositories, supporting_repositories)
+            try:
+                verify_github_link(target, known_repositories, supporting_repositories)
+            except ValueError as exc:
+                raise ValueError(f"{repository}:README.md: {exc}") from exc
         elif not parsed.scheme:
             path = target.split("#", 1)[0].split("?", 1)[0]
             if path:
@@ -154,7 +157,10 @@ def verify_markdown_file(repository: str, path: str, content: str, known_reposit
             continue
         parsed = urlparse(target)
         if parsed.scheme in {"http", "https"}:
-            verify_github_link(target, known_repositories, supporting_repositories)
+            try:
+                verify_github_link(target, known_repositories, supporting_repositories)
+            except ValueError as exc:
+                raise ValueError(f"{repository}:{path}: {exc}") from exc
         elif not parsed.scheme:
             relative = parsed.path.split("#", 1)[0].split("?", 1)[0]
             if relative:
