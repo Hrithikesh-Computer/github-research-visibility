@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import posixpath
 import re
 import sys
 from pathlib import PurePosixPath
@@ -22,6 +23,7 @@ PROFILE_REPO = f"{OWNER}/{OWNER}"
 PORTFOLIO_URL = "https://my-portfolio-a9ec7.web.app/"
 TOKEN = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
 MARKDOWN_LINK = re.compile(r"!?(?:\[[^\]]*\])\(([^)]+)\)")
+EVIDENCE_TABLE = re.compile(r"\|\s*Claim\s*\|\s*Evidence\s*\|\s*Maturity\s*\|\s*Last verified\s*\|", re.IGNORECASE)
 BADGE_WORKFLOW = re.compile(r"/actions/workflows/([^/?#]+\.ya?ml)/badge\.svg")
 SKIP_WORDS = {"and", "for", "the", "with", "through", "from", "into", "systems", "research"}
 
@@ -133,6 +135,77 @@ def verify_readme(repository: str, known_repositories: set[str]) -> tuple[str, i
     return readme, links
 
 
+def markdown_targets(markdown: str):
+    """Yield inline Markdown destinations, excluding titles and angle brackets."""
+    for match in MARKDOWN_LINK.finditer(markdown):
+        raw = match.group(1).strip()
+        if not raw:
+            continue
+        target = raw.split('"', 1)[0].split("'", 1)[0].strip().split()[0].strip("<>")
+        if target:
+            yield target
+
+
+def verify_markdown_file(repository: str, path: str, content: str, known_repositories: set[str], branch: str) -> int:
+    checked = 0
+    for target in markdown_targets(content):
+        if target.startswith(("mailto:", "tel:", "#")):
+            continue
+        parsed = urlparse(target)
+        if parsed.scheme in {"http", "https"}:
+            verify_github_link(target, known_repositories)
+        elif not parsed.scheme:
+            relative = parsed.path.split("#", 1)[0].split("?", 1)[0]
+            if relative:
+                resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), relative))
+                if resolved == ".." or resolved.startswith("../") or resolved.startswith("/"):
+                    raise ValueError(f"{repository}: Markdown link escapes repository: {path} -> {target}")
+                request_json(api_path(repository, resolved, branch))
+        checked += 1
+    return checked
+
+
+def verify_documentation(repository: str, known_repositories: set[str], branch: str) -> int:
+    """Check README and Markdown under docs/ without enumerating account repositories."""
+    tree = request_json(f"{API}/repos/{repository}/git/trees/{quote(branch, safe='')}?recursive=1")
+    if tree.get("truncated"):
+        raise ValueError(f"{repository}: Git tree was truncated; documentation scan is incomplete")
+    markdown_paths = [
+        item["path"] for item in tree.get("tree", [])
+        if item.get("type") == "blob"
+        and item["path"].lower().endswith(".md")
+        and (item["path"].lower() == "readme.md" or item["path"].startswith("docs/"))
+    ]
+    total = 0
+    for path in markdown_paths:
+        content = request_text(
+            f"https://raw.githubusercontent.com/{repository}/{quote(branch, safe='')}/{quote(path, safe='/')}"
+        )
+        total += verify_markdown_file(repository, path, content, known_repositories, branch)
+    return total
+
+
+def verify_evidence_ledger(repository: str, evidence_url: str) -> None:
+    parsed = urlparse(evidence_url)
+    prefix = f"/{repository}/blob/"
+    if parsed.netloc.casefold() not in {"github.com", "www.github.com"} or not parsed.path.startswith(prefix):
+        return
+    parts = parsed.path.split("/")
+    if len(parts) < 6:
+        return
+    path = "/".join(parts[5:])
+    if path != "docs/EVIDENCE.md":
+        return
+    branch = parts[4]
+    ledger = read_repo_file(repository, path, branch)
+    if not EVIDENCE_TABLE.search(ledger):
+        raise ValueError(f"{repository}: evidence ledger must include Claim, Evidence, Maturity and Last verified columns")
+    if not re.search(r"\bL[0-3]\b", ledger):
+        raise ValueError(f"{repository}: evidence ledger has no explicit maturity level")
+    if not re.search(r"\b(no|not|never|does not|do not|without)\b", ledger, re.IGNORECASE):
+        raise ValueError(f"{repository}: evidence ledger should state explicit limitations")
+
+
 def significant_words(value: str) -> set[str]:
     return {
         word.casefold()
@@ -159,10 +232,13 @@ def main() -> int:
         raise ValueError("Registry contains repository outside the approved owner")
 
     profile, profile_links = verify_readme(PROFILE_REPO, repositories)
+    profile_doc_links = verify_documentation(PROFILE_REPO, repositories, "main")
     for project in projects:
         repository = project["repository"]
         metadata = verify_public_repository(repository)
         readme, link_count = verify_readme(repository, repositories)
+        documentation_links = verify_documentation(repository, repositories, metadata.get("default_branch") or "main")
+        verify_evidence_ledger(repository, project["evidence_url"])
         name_terms = significant_words(project["name"])
         readme_terms = significant_words(readme)
         if name_terms and not (name_terms & readme_terms):
@@ -171,7 +247,7 @@ def main() -> int:
             raise ValueError(f"Profile README omits canonical project link: {repository}")
         print(
             f"PASS {repository}: public={metadata['visibility']}, "
-            f"README_links={link_count}, registry_name_in_README=yes"
+            f"README_links={link_count}, docs_links={documentation_links}, registry_name_in_README=yes"
         )
 
     # The portfolio source is private; do not read or ingest it here. Check only its public URL.
@@ -181,7 +257,7 @@ def main() -> int:
     if "my-portfolio-a9ec7" not in page and "portfolio" not in page.casefold():
         raise ValueError("Public portfolio response does not resemble the expected site")
 
-    print(f"PASS profile README: all {len(projects)} public registry projects linked; links={profile_links}")
+    print(f"PASS profile README: all {len(projects)} public registry projects linked; README_links={profile_links}, docs_links={profile_doc_links}")
     print(f"PASS public portfolio endpoint: {PORTFOLIO_URL}")
     print(f"PASS privacy boundary: checked {len(repositories)} declared public repositories only")
     return 0
