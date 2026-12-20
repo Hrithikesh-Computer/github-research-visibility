@@ -26,3 +26,13 @@ Generated content and media remain drafts until a human records the appropriate 
 ## Operating guide
 
 See [the end-to-end user guide](docs/END_TO_END_USER_GUIDE.md) for setup, workflow schedules, private-state operations, content review, exact-revision approvals, media generation, GitHub Pages publishing, and troubleshooting.
+
+## Cross-repository ecosystem
+
+This repository maintains the curated public project catalog and typed relationship graph for the wider engineering portfolio:
+
+- [config/project_registry.json](config/project_registry.json) — canonical public project metadata, evidence links, lifecycle status, and limitations.
+- [config/project_relationships.json](config/project_relationships.json) — typed relationships between projects; these describe research or navigation links, not runtime dependencies.
+- [docs/ECOSYSTEM_INTEGRATION.md](docs/ECOSYSTEM_INTEGRATION.md) — data ownership, public/private boundaries, five-phase operating model, and publishing contract.
+
+The curated catalog is deliberately separate from config/repositories.json, which controls activity ingestion. A project can be listed publicly without being polled for events. Private repositories and private operational state are excluded from the public catalog. The portfolio generator consumes this catalog only on the explicitly confirmed GitHub Pages publication workflow; Firebase has its own previewed consumer in the portfolio repository.
