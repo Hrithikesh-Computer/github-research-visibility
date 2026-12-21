@@ -11,12 +11,12 @@
   "projects": [
     {
       "project_id": "agentic-ai-systems",
-      "name": "Agentic AI Systems Engineering",
+      "name": "Agentic Systems and Orchestration",
       "repository": "Hrithikesh-Computer/production-agentic-ai",
       "visibility": "public",
       "project_kind": "engineering-research",
       "status": "active-research",
-      "summary": "Research and bounded reference implementations for agent authority, approvals, response delivery, recovery and failure semantics.",
+      "summary": "Agent authority, approval boundaries, state transitions, response delivery, recovery, and failure semantics through synthetic scenarios and bounded local reference implementations.",
       "evidence_url": "https://github.com/Hrithikesh-Computer/production-agentic-ai/blob/main/docs/EVIDENCE.md",
       "limitations": [
         "Not a deployed end-to-end agent",
@@ -25,12 +25,12 @@
     },
     {
       "project_id": "llm-api-resilience",
-      "name": "LLM API Resilience",
+      "name": "LLM Infrastructure and Provider Abstraction",
       "repository": "Hrithikesh-Computer/llm-api-resilience",
       "visibility": "public",
       "project_kind": "engineering-poc",
       "status": "proof-of-concept",
-      "summary": "Provider-independent LLM client boundaries, capability policies, bounded transport and offline contract tests.",
+      "summary": "Canonical LLM request/response interfaces, capability policies, provider adapters, bounded HTTPS transport, normalized failures, and deterministic offline contract tests.",
       "evidence_url": "https://github.com/Hrithikesh-Computer/llm-api-resilience/blob/main/docs/EVIDENCE.md",
       "limitations": [
         "Offline tests do not prove live provider compatibility",
@@ -79,12 +79,12 @@
     },
     {
       "project_id": "engineering-portfolio",
-      "name": "GitHub Profile and Engineering Index",
+      "name": "Production AI Systems Engineering Portfolio",
       "repository": "Hrithikesh-Computer/Hrithikesh-Computer",
       "visibility": "public",
       "project_kind": "portfolio",
       "status": "published",
-      "summary": "Public entry point for selected engineering work, research index and portfolio evidence.",
+      "summary": "The public entry point for four technical pillars: agentic systems and orchestration; LLM infrastructure and provider abstraction; reliability, observability and evaluation; and research intelligence and engineering automation.",
       "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer",
       "limitations": [
         "Descriptions must remain aligned with canonical project evidence"
@@ -92,12 +92,12 @@
     },
     {
       "project_id": "github-research-visibility",
-      "name": "GitHub Research Visibility",
+      "name": "Research Intelligence and Engineering Automation",
       "repository": "Hrithikesh-Computer/github-research-visibility",
       "visibility": "public",
       "project_kind": "engineering-intelligence",
       "status": "implemented-reference",
-      "summary": "A source-linked workflow for curating public GitHub activity into evidence records, engineering knowledge, and human-reviewed portfolio and publishing drafts.",
+      "summary": "A source-linked engineering intelligence workflow that curates public GitHub activity into evidence records, cross-project knowledge, and human-reviewed portfolio and publishing drafts.",
       "evidence_url": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/docs/END_TO_END_USER_GUIDE.md",
       "limitations": [
         "Public repository activity does not prove correctness, deployment, performance, or business impact",
