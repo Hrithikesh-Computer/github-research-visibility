@@ -16,11 +16,12 @@
       "visibility": "public",
       "project_kind": "engineering-research",
       "status": "active-research",
-      "summary": "Agent authority, approval boundaries, state transitions, response delivery, recovery, and failure semantics through synthetic scenarios and bounded local reference implementations.",
-      "evidence_url": "https://github.com/Hrithikesh-Computer/production-agentic-ai/blob/main/docs/EVIDENCE.md",
+      "summary": "Agent authority, approval boundaries, state transitions, response delivery, recovery, and failure semantics through synthetic scenarios and bounded local reference implementations. Includes a runnable four-pillar integration composing the pinned provider adapter, synthetic authority recheck, approval gate, local instrumentation, and deterministic tests; no live provider or CRM integration.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/production-agentic-ai/tree/main/examples/four-pillar-reference",
       "limitations": [
         "Not a deployed end-to-end agent",
-        "No live CRM or live model integration claim"
+        "No live CRM or live model integration claim",
+        "Integrated reference uses a deterministic fake provider, in-memory mutation, and recording tracer only"
       ]
     },
     {
