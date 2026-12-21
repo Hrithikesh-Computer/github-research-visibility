@@ -85,16 +85,17 @@ jobs:
         run: |
           python scripts/persist_media_files.py --state-dir ../ingestion-state/data/ingestion --generated-dir media-artifacts
 
-      - name: Capture private-state base revision
-        run: git -C ingestion-state rev-parse HEAD > media-state-base-revision.txt
+      - name: Prepare minimal media persistence artifact
+        run: |
+          mkdir -p media-transfer/data/ingestion
+          cp -a ingestion-state/data/ingestion/media media-transfer/data/ingestion/
+          git -C ingestion-state rev-parse HEAD > media-transfer/state-base-revision.txt
 
       - name: Upload media drafts for isolated persistence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: engineering-media-state
-          path: |
-            ingestion-state/data/ingestion/media/
-            media-state-base-revision.txt
+          path: media-transfer/
           if-no-files-found: error
           retention-days: 1
 
@@ -124,20 +125,16 @@ jobs:
       - name: Verify private-state revision has not changed
         working-directory: ingestion-state
         run: |
-          expected="$(cat ../media-transfer/media-state-base-revision.txt)"
+          expected="$(cat ../media-transfer/state-base-revision.txt)"
           actual="$(git rev-parse HEAD)"
           test "$expected" = "$actual" || { echo "::error::Private state changed during media generation. Refusing to overwrite newer state; rerun generation."; exit 1; }
 
       - name: Persist generated media drafts to private state
         working-directory: ingestion-state
         run: |
-          test -d ../media-transfer/ingestion-state/data/ingestion/media || test -d ../media-transfer/data/ingestion/media
+          test -d ../media-transfer/data/ingestion/media
           mkdir -p data/ingestion/media
-          if [ -d ../media-transfer/ingestion-state/data/ingestion/media ]; then
-            rsync -a --delete ../media-transfer/ingestion-state/data/ingestion/media/ data/ingestion/media/
-          else
-            rsync -a --delete ../media-transfer/data/ingestion/media/ data/ingestion/media/
-          fi
+          rsync -a --delete ../media-transfer/data/ingestion/media/ data/ingestion/media/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/media/
