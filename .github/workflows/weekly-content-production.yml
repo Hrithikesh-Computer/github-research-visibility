@@ -142,8 +142,6 @@ jobs:
 
       - name: Verify state revision and persist content drafts
         working-directory: ingestion-state
-        env:
-          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
           expected="$(cat ../content-transfer/state-base-revision.txt)"
           actual="$(git rev-parse HEAD)"
@@ -158,5 +156,5 @@ jobs:
             echo "Content drafts are unchanged."
           else
             git commit -m "Generate weekly evidence-linked content drafts"
-            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$STATE_TOKEN" | base64 -w0)" push origin HEAD:main
+            git push origin HEAD:main
           fi
