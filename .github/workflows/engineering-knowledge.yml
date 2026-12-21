@@ -60,6 +60,9 @@ jobs:
           python -m py_compile scripts/build_engineering_knowledge.py
           python -m unittest discover -s tests -v
 
+      - name: Prepare knowledge output directory
+        run: mkdir -p generated-knowledge
+
       - name: Build evidence-linked knowledge snapshots
         env:
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
