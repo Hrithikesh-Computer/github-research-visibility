@@ -41,6 +41,11 @@ jobs:
           token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN || secrets.STATE_REPOSITORY_WRITE_TOKEN }}
           persist-credentials: false
 
+      - name: Install artifact encryption utility
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -75,16 +80,21 @@ jobs:
             --state-dir ingestion-state/data/ingestion \
             --output-dir generated-content/content
 
-      - name: Prepare content transfer artifact
+      - name: Encrypt private content state for artifact transfer
+        env:
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
           mkdir -p generated-content
           git -C ingestion-state rev-parse HEAD > generated-content/state-base-revision.txt
+          tar -czf content-state.tar.gz -C generated-content .
+          age --encrypt --recipient "$AGE_RECIPIENT" --output content-state.tar.gz.age content-state.tar.gz
 
-      - name: Upload content drafts for isolated persistence
+      - name: Upload encrypted content state only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: engineering-content-state
-          path: generated-content/
+          name: encrypted-engineering-content-state
+          path: content-state.tar.gz.age
           if-no-files-found: error
           retention-days: 1
 
@@ -105,11 +115,27 @@ jobs:
           token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
           persist-credentials: true
 
-      - name: Download generated content state
+      - name: Download encrypted content state
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: engineering-content-state
-          path: content-transfer
+          name: encrypted-engineering-content-state
+          path: encrypted-content-transfer
+
+      - name: Decrypt content state in persistence job
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          identity="$RUNNER_TEMP/state-artifact-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          age --decrypt --identity "$identity" --output "$RUNNER_TEMP/content-state.tar.gz" encrypted-content-transfer/content-state.tar.gz.age
+          mkdir -p content-transfer
+          tar -tzf "$RUNNER_TEMP/content-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))' && { echo "::error::Unsafe archive path."; exit 1; } || true
+          tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/content-state.tar.gz" -C content-transfer
+          rm -f "$identity"
 
       - name: Verify state revision and persist content drafts
         working-directory: ingestion-state
