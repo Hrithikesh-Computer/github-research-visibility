@@ -50,7 +50,7 @@ jobs:
       - name: Install Linux media dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg fonts-dejavu-core
+          sudo apt-get install --yes --no-install-recommends age ffmpeg fonts-dejavu-core
           ffmpeg -version
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
@@ -91,11 +91,19 @@ jobs:
           cp -a ingestion-state/data/ingestion/media media-transfer/data/ingestion/
           git -C ingestion-state rev-parse HEAD > media-transfer/state-base-revision.txt
 
-      - name: Upload media drafts for isolated persistence
+      - name: Encrypt private media state for artifact transfer
+        env:
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+        run: |
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
+          tar -czf media-state.tar.gz -C media-transfer .
+          age --encrypt --recipient "$AGE_RECIPIENT" --output media-state.tar.gz.age media-state.tar.gz
+
+      - name: Upload encrypted media state only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: engineering-media-state
-          path: media-transfer/
+          name: encrypted-engineering-media-state
+          path: media-state.tar.gz.age
           if-no-files-found: error
           retention-days: 1
 
@@ -116,11 +124,27 @@ jobs:
           token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
           persist-credentials: true
 
-      - name: Download generated media state
+      - name: Download encrypted media state
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: engineering-media-state
-          path: media-transfer
+          name: encrypted-engineering-media-state
+          path: encrypted-media-transfer
+
+      - name: Decrypt media state in persistence job
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          identity="$RUNNER_TEMP/state-artifact-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          age --decrypt --identity "$identity" --output "$RUNNER_TEMP/media-state.tar.gz" encrypted-media-transfer/media-state.tar.gz.age
+          mkdir -p media-transfer
+          tar -tzf "$RUNNER_TEMP/media-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))' && { echo "::error::Unsafe archive path."; exit 1; } || true
+          tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/media-state.tar.gz" -C media-transfer
+          rm -f "$identity"
 
       - name: Verify private-state revision has not changed
         working-directory: ingestion-state
