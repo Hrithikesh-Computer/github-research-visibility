@@ -44,7 +44,7 @@
       "visibility": "public",
       "project_kind": "research",
       "status": "implemented-reference",
-      "summary": "A structured problem-solving workflow with references, invariants, correctness arguments, tests and independent re-solving.",
+      "summary": "Supporting correctness-engineering practice: a structured Pólya workflow with references, invariants, correctness arguments, tests and independent re-solving; not an AI product.",
       "evidence_url": "https://github.com/Hrithikesh-Computer/hard-problems-polya/blob/main/docs/EVIDENCE.md",
       "limitations": [
         "Tracker states are conservative",
@@ -58,7 +58,7 @@
       "visibility": "public",
       "project_kind": "research",
       "status": "implemented-reference",
-      "summary": "Focused study of median and order-statistic contract variants with differential tests and explicit input semantics.",
+      "summary": "Supporting correctness-engineering study of median and order-statistic contract variants with differential tests and explicit input semantics.",
       "evidence_url": "https://github.com/Hrithikesh-Computer/median-two-sorted-arrays-polya/blob/main/docs/EVIDENCE.md",
       "limitations": [
         "Educational study, not a universal algorithm or production performance guarantee"
@@ -71,7 +71,7 @@
       "visibility": "public",
       "project_kind": "research-methodology",
       "status": "reference-guide",
-      "summary": "Domain-agnostic research skills, methods, tools, ethics and reproducibility guidance.",
+      "summary": "Research-methodology foundation for evidence appraisal, reproducibility, research design and claim discipline; a guide, not an AI implementation or credential.",
       "evidence_url": "https://github.com/Hrithikesh-Computer/research-prerequisites",
       "limitations": [
         "A guide and self-assessment resource, not a certification or substitute for domain expertise"
