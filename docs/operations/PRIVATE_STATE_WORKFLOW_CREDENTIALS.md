@@ -10,6 +10,10 @@ Set the repository variable:
 
 Set these secrets in the application repository:
 
+### Artifact encryption
+- Repository variable `STATE_ARTIFACT_AGE_RECIPIENT`: the public `age1...` recipient corresponding to the private identity below.
+- Secret `STATE_ARTIFACT_AGE_IDENTITY`: the matching private age identity. Only persistence jobs use it. Generate and store the pair using the official age tool on a trusted machine; never commit the identity or include it in artifacts/logs. Keep a protected offline recovery copy and rotate the pair deliberately.
+
 ### `STATE_REPOSITORY_READ_TOKEN`
 A fine-grained token scoped to the private state repository only, with **Contents: Read-only** permission. Use this token only in generation jobs to check out source events, evidence, approved content, and knowledge inputs.
 
