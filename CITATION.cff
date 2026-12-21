@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use, adapt, or build upon this project, please cite the software using the metadata below."
+title: "GitHub Research Visibility"
+abstract: "An evidence-led engineering intelligence workspace for public GitHub activity ingestion, provenance-linked analysis, cross-repository knowledge, and human-reviewed portfolio outputs."
+authors:
+  - family-names: "Nimje"
+    given-names: "Ritikesh Vijay"
+repository-code: "https://github.com/Hrithikesh-Computer/github-research-visibility"
+url: "https://github.com/Hrithikesh-Computer/github-research-visibility"
+keywords:
+  - "research intelligence"
+  - "GitHub automation"
+  - "evidence provenance"
+  - "engineering analytics"
+  - "human-in-the-loop"
