@@ -158,6 +158,8 @@ jobs:
 
       - name: Persist generated media drafts to private state
         working-directory: ingestion-state
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
           test -d ../media-transfer/data/ingestion/media
           mkdir -p data/ingestion/media
@@ -169,7 +171,7 @@ jobs:
             echo "No media draft changes to persist."
           else
             git commit -m "Store generated media drafts for human review"
-            git push origin HEAD:main
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$STATE_TOKEN" | base64 -w0)" push origin HEAD:main
           fi
 
       - name: Write review instructions

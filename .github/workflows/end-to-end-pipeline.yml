@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  # All workflows writing to the shared private state repository use one lock.
+  # Serializes state writers within this repository only. This is NOT a cross-repository lock; extracted writers must use the private state's central writer protocol.
   group: private-state-writes
   cancel-in-progress: false
 
@@ -31,10 +31,8 @@ jobs:
       - name: Validate private state repository configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
-          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
           test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-          test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_WRITE_TOKEN."; exit 1; }
       - name: Check out persistent state
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -42,7 +40,7 @@ jobs:
           ref: main
           path: ingestion-state
           token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
-          persist-credentials: true
+          persist-credentials: false
       - name: Restore pipeline state
         run: |
           mkdir -p data/ingestion
@@ -86,6 +84,8 @@ jobs:
             --max-events "${ANALYSIS_MAX_EVENTS}"
       - name: Persist pipeline artifacts and state
         working-directory: ingestion-state
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
           mkdir -p data/ingestion
           rsync -a --delete ../data/ingestion/ data/ingestion/
@@ -96,7 +96,7 @@ jobs:
             echo "Pipeline state is unchanged."
           else
             git commit -m "chore(pipeline): persist integrated engineering intelligence outputs"
-            git push origin HEAD:main
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$STATE_TOKEN" | base64 -w0)" push origin HEAD:main
           fi
       - name: Upload read-only dashboard snapshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -134,6 +134,8 @@ jobs:
 
       - name: Verify state revision and persist knowledge snapshots
         working-directory: ingestion-state
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
           expected="$(cat ../knowledge-transfer/state-base-revision.txt)"
           actual="$(git rev-parse HEAD)"
@@ -151,5 +153,5 @@ jobs:
             echo "Knowledge snapshots are unchanged."
           else
             git commit -m "Rebuild evidence-linked engineering knowledge"
-            git push origin HEAD:main
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$STATE_TOKEN" | base64 -w0)" push origin HEAD:main
           fi
