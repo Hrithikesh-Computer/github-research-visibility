@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
   "name": "Ritikesh Nimje",
-  "eyebrow": "GenAI Developer · Agentic AI Systems · LLM Infrastructure · Systems Reliability",
-  "headline": "Investigating systems. Engineering answers.",
-  "intro": "I am a GenAI Developer at 9NEXUS, working on enterprise AI capabilities and agentic workflows. I focus on the systems around model calls: stateful orchestration, grounded retrieval, context and tool boundaries, observability, and recovery. My public repositories are independent, bounded research and reference projects; they do not contain employer code or represent one deployed platform.",
+  "eyebrow": "Production AI Systems Engineer",
+  "headline": "Designing reliable, observable and controllable AI systems.",
+  "intro": "I am a GenAI Developer at 9NEXUS, focused on production AI systems engineering. My work is organized around four pillars: agentic systems and orchestration; LLM infrastructure and provider abstraction; reliability, observability and evaluation; and research intelligence and engineering automation. My public repositories are independent, bounded research and reference projects; they do not contain employer code or represent one deployed platform.",
   "focus": [
     {
-      "title": "Agentic systems",
-      "description": "Authority, approval workflows, context boundaries, recovery, observability, and failure modes."
+      "title": "Agentic systems and orchestration",
+      "description": "Workflow design, tool execution, explicit authority boundaries, human approval, state management, and recoverable execution."
     },
     {
-      "title": "LLM infrastructure",
-      "description": "Provider-independent interfaces, capability negotiation, transport boundaries, normalized failures, and offline tests."
+      "title": "LLM infrastructure and provider abstraction",
+      "description": "Canonical interfaces, capability policies, transport boundaries, request/response contracts, and provider failure handling."
     },
     {
-      "title": "Systems reliability",
-      "description": "Contracts, state transitions, trust boundaries, degradation, and evidence-based validation."
+      "title": "Reliability, observability and evaluation",
+      "description": "Bounded behavior, tracing, fault injection, reproducible tests, evaluation methodology, and operational evidence."
     },
     {
-      "title": "Algorithms & correctness",
-      "description": "Partition methods, order statistics, invariants, differential testing, and proof trade-offs."
+      "title": "Research intelligence and engineering automation",
+      "description": "Source-linked engineering knowledge, cross-project intelligence, evidence curation, and human-reviewed automation."
     }
   ],
   "projects": [],
