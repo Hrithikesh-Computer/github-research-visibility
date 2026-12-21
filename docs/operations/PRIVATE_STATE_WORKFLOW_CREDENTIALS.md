@@ -56,28 +56,37 @@ Before allowing any writer in another repository:
 
 Do not create extracted repositories with direct private-state write tokens until this decision is implemented and tested.
 
-## Remaining legacy state writers — migration is not complete
+## Writer inventory after this migration branch
 
-The three workflows above are the first isolated writers, not the entire platform. The current main branch still contains other workflows that use the private-state write token directly:
+The migration branch now isolates these private-state writes into generation and persistence jobs:
 
 - `persistent-ingestion.yml`
 - `engineering-analysis.yml`
-- `end-to-end-pipeline.yml`
+- `engineering-knowledge.yml`
+- `weekly-content-production.yml`
+- `media-production.yml`
 - `living-portfolio.yml`
 - `human-approval.yml`
+- `end-to-end-pipeline.yml` (manual integration snapshot only)
 
-The manual `private-state-smoke-test.yml` is a separate exception: it deliberately probes read/write access on a temporary branch and must never write to `main`.
+The following workflows are read-only consumers or public deployment workflows and should not receive a state write token:
 
-These legacy workflows continue to share the repository-scoped `private-state-writes` concurrency group. Do not extract any of their responsibilities into another repository, and do not remove the existing workflows, until each writer has either been migrated to the read/generate + isolated persistence pattern or has a documented reason to remain a trusted write-capable workflow.
+- `dashboard-build.yml`
+- `publish-approved-portfolio.yml`
+- `daily-research-visibility.yml`
+- `operational-health.yml`
+- `cross-repository-quality.yml`
+- `ecosystem-registry.yml`
+- `production-readiness.yml`
+- `research-os-tests.yml`
 
-For each remaining writer, the migration must preserve its exact state paths and domain invariants. In particular:
-- ingestion must retain idempotent event IDs and its bounded non-fast-forward retry;
-- engineering analysis must preserve evidence/change provenance and avoid duplicate event processing;
-- end-to-end orchestration must not race its component workflows or overwrite newer state;
-- portfolio draft generation must remain read-only with respect to public publication;
-- approval transitions must remain human-initiated, exact-asset and exact-revision operations.
+`private-state-smoke-test.yml` is a deliberate exception: it verifies read/write credentials on a temporary branch and must never write to `main`.
 
-The three migrated workflows do not yet establish a platform-wide least-privilege boundary. Treat this PR as an incremental hardening step, not a completed security migration.
+All generation jobs must use `STATE_REPOSITORY_READ_TOKEN` with `persist-credentials: false`. Only the corresponding persistence jobs receive `STATE_REPOSITORY_WRITE_TOKEN`. The approval workflow is special: the decision is initiated by a human through workflow dispatch, generated against an exact asset revision in a read-only workspace, then persisted only if the private-state base revision is unchanged.
+
+### Important concurrency limitation
+
+GitHub Actions concurrency groups are repository-scoped. The `private-state-writes` group serializes these workflows within this repository, but it is not a distributed lock across repositories or other automation systems. Before introducing another writer, move writes behind a single state-owner workflow/service or implement a tested cross-repository compare-and-swap/queue protocol. The current SHA check rejects stale snapshots; it does not provide a global lock.
 
 ## First-run validation checklist
 
