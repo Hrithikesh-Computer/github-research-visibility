@@ -133,7 +133,10 @@ jobs:
           chmod 600 "$identity"
           age --decrypt --identity "$identity" --output "$RUNNER_TEMP/content-state.tar.gz" encrypted-content-transfer/content-state.tar.gz.age
           mkdir -p content-transfer
-          tar -tzf "$RUNNER_TEMP/content-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))' && { echo "::error::Unsafe archive path."; exit 1; } || true
+          if tar -tzf "$RUNNER_TEMP/content-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe archive path."
+            exit 1
+          fi
           tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/content-state.tar.gz" -C content-transfer
           rm -f "$identity"
 
@@ -145,7 +148,7 @@ jobs:
           test "$expected" = "$actual" || { echo "::error::Private state changed during content generation. Refusing stale write; rerun the workflow."; exit 1; }
           test -d ../content-transfer/content
           mkdir -p data/ingestion/content
-          rsync -a --delete ../content-transfer/content/ data/ingestion/content/
+          rsync -a ../content-transfer/content/ data/ingestion/content/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/content/
