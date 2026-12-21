@@ -4,69 +4,70 @@ on:
   workflow_dispatch:
     inputs:
       max_events:
-        description: Maximum new source events to analyze in this run
+        description: Maximum new source events to analyze in this integration run
         required: true
         default: "20"
         type: string
-  schedule:
-    - cron: "0 8 * * 1" # Monday 1:30 PM Asia/Kolkata
 
 permissions:
   contents: read
 
 concurrency:
-  # Serializes state writers within this repository only. This is NOT a cross-repository lock; extracted writers must use the private state's central writer protocol.
+  # Manual integration only. Normal component schedules own their respective stages.
   group: private-state-writes
   cancel-in-progress: false
 
 jobs:
-  build-pipeline:
+  generate-integration-snapshot:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Check out trusted platform code
+      - name: Check out trusted orchestration code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
-      - name: Validate private state repository configuration
+          persist-credentials: false
+
+      - name: Validate read-only state and artifact encryption configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
+          STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
-          test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-      - name: Check out persistent state
+          set -euo pipefail
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY."; exit 1; }
+          test -n "$STATE_READ_TOKEN" || { echo "::error::Set read-only STATE_REPOSITORY_READ_TOKEN."; exit 1; }
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
+
+      - name: Check out private state read-only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ vars.STATE_REPOSITORY }}
           ref: main
-          path: ingestion-state
-          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          path: state-checkout
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
           persist-credentials: false
-      - name: Restore pipeline state
-        run: |
-          mkdir -p data/ingestion
-          if [ -d ingestion-state/data/ingestion ]; then
-            cp -a ingestion-state/data/ingestion/. data/ingestion/
-          fi
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - name: Compile and test
+
+      - name: Install dependencies and age
         run: |
-          python -m py_compile scripts/run_pipeline.py
-          python -m unittest discover -s tests -v
-      - name: Refresh source events before analysis
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
-          INGESTION_STATE_DIR: data/ingestion
+          python -m pip install --disable-pip-version-check -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+
+      - name: Restore private state into isolated workspace
         run: |
-          python scripts/ingest_github_events.py --config config/repositories.json
-      - name: Run evidence-to-dashboard pipeline
+          mkdir -p data/ingestion
+          if [ -d state-checkout/data/ingestion ]; then
+            cp -a state-checkout/data/ingestion/. data/ingestion/
+          fi
+
+      - name: Run deterministic integration pipeline
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -74,6 +75,9 @@ jobs:
           INGESTION_STATE_DIR: data/ingestion
           ANALYSIS_MAX_EVENTS: ${{ inputs.max_events || '20' }}
         run: |
+          set -euo pipefail
+          python -m py_compile scripts/run_pipeline.py
+          python -m unittest discover -s tests -v
           python scripts/run_pipeline.py \
             --repository-config config/repositories.json \
             --knowledge-config config/knowledge_map.json \
@@ -81,27 +85,103 @@ jobs:
             --content-config config/content.json \
             --state-dir data/ingestion \
             --dashboard-dir dashboard-site \
-            --max-events "${ANALYSIS_MAX_EVENTS}"
-      - name: Persist pipeline artifacts and state
-        working-directory: ingestion-state
+            --max-events "$ANALYSIS_MAX_EVENTS"
+
+      - name: Package full state snapshot and dashboard separately
         env:
-          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
-          mkdir -p data/ingestion
-          rsync -a --delete ../data/ingestion/ data/ingestion/
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ingestion/
-          if git diff --cached --quiet; then
-            echo "Pipeline state is unchanged."
-          else
-            git commit -m "chore(pipeline): persist integrated engineering intelligence outputs"
-            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$STATE_TOKEN" | base64 -w0)" push origin HEAD:main
-          fi
-      - name: Upload read-only dashboard snapshot
+          set -euo pipefail
+          git -C state-checkout rev-parse HEAD > state-base-revision.txt
+          tar -czf integration-state.tar.gz -C data/ingestion .
+          mkdir -p integration-transfer
+          cp state-base-revision.txt integration-transfer/
+          cp integration-state.tar.gz integration-transfer/
+          tar -czf integration-transfer.tar.gz -C integration-transfer .
+          age --encrypt --recipient "$AGE_RECIPIENT" --output integration-transfer.tar.gz.age integration-transfer.tar.gz
+
+      - name: Upload encrypted state snapshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: engineering-intelligence-dashboard
+          name: encrypted-integration-state
+          path: integration-transfer.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload generated dashboard for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: integration-dashboard-preview
           path: dashboard-site/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
+
+  persist-integration-snapshot:
+    needs: generate-integration-snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out private state for persistence only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
+          path: state-checkout
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
+
+      - name: Download encrypted integration snapshot
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: encrypted-integration-state
+          path: encrypted-transfer
+
+      - name: Decrypt and validate state snapshot
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          identity="$RUNNER_TEMP/state-artifact-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          age --decrypt --identity "$identity" --output "$RUNNER_TEMP/integration-transfer.tar.gz" encrypted-transfer/integration-transfer.tar.gz.age
+          if tar -tzf "$RUNNER_TEMP/integration-transfer.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe transfer archive path."
+            exit 1
+          fi
+          mkdir -p integration-transfer
+          tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/integration-transfer.tar.gz" -C integration-transfer
+          rm -f "$identity"
+          test -f integration-transfer/state-base-revision.txt
+          test -f integration-transfer/integration-state.tar.gz
+          if tar -tzf integration-transfer/integration-state.tar.gz | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe state archive path."
+            exit 1
+          fi
+          mkdir -p integration-state
+          tar --no-same-owner --no-same-permissions -xzf integration-transfer/integration-state.tar.gz -C integration-state
+
+      - name: Verify base revision and persist integrated state
+        working-directory: state-checkout
+        run: |
+          set -euo pipefail
+          expected="$(cat ../integration-transfer/state-base-revision.txt)"
+          actual="$(git rev-parse HEAD)"
+          test "$expected" = "$actual" || { echo "::error::Private state changed during integration. Refusing stale snapshot; rerun from latest state."; exit 1; }
+          mkdir -p data/ingestion
+          rsync -a --delete ../integration-state/ data/ingestion/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/ingestion/
+          if git diff --cached --quiet; then
+            echo "Integrated state is unchanged."
+          else
+            git commit -m "chore(pipeline): persist integrated intelligence snapshot"
+            git push origin HEAD:main
+          fi

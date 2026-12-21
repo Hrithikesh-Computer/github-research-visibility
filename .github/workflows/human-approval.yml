@@ -1,4 +1,5 @@
 name: Human approval workflow
+
 on:
   workflow_dispatch:
     inputs:
@@ -24,42 +25,58 @@ on:
         description: Review notes
         type: string
         required: false
+
 permissions:
   contents: read
+
 concurrency:
-  # All workflows writing to the shared private state repository use one lock.
   group: private-state-writes
   cancel-in-progress: false
+
 jobs:
-  record-decision:
+  prepare-human-decision:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out trusted approval code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
-      - name: Validate private state repository configuration
+          persist-credentials: false
+
+      - name: Validate read-only state and encryption configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
-          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
-          test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-          test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_WRITE_TOKEN."; exit 1; }
-      - name: Check out evidence and review records
+          set -euo pipefail
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY."; exit 1; }
+          test -n "$STATE_READ_TOKEN" || { echo "::error::Set read-only STATE_REPOSITORY_READ_TOKEN."; exit 1; }
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
+
+      - name: Check out approval records read-only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ vars.STATE_REPOSITORY }}
           ref: main
           path: ingestion-state
-          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
-          persist-credentials: true
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          persist-credentials: false
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
-      - name: Install schema validator
-        run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
-      - name: Apply reviewer decision
+
+      - name: Install schema validator and age
+        run: |
+          python -m pip install --disable-pip-version-check jsonschema==4.26.0
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+
+      - name: Apply exact-revision human decision in isolated workspace
         env:
           REVIEWER: ${{ github.actor }}
           ASSET_KIND: ${{ inputs.asset_kind }}
@@ -68,6 +85,7 @@ jobs:
           REVIEW_ACTION: ${{ inputs.action }}
           REVIEW_NOTES: ${{ inputs.notes }}
         run: |
+          set -euo pipefail
           python scripts/manage_approvals.py \
             --state-dir ingestion-state/data/ingestion \
             --kind "$ASSET_KIND" \
@@ -76,11 +94,100 @@ jobs:
             --action "$REVIEW_ACTION" \
             --actor "$REVIEWER" \
             --notes "$REVIEW_NOTES"
-      - name: Persist review state and audit event
+
+      - name: Package encrypted approval decision
+        env:
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+          ASSET_KIND: ${{ inputs.asset_kind }}
+        run: |
+          set -euo pipefail
+          git -C ingestion-state rev-parse HEAD > state-base-revision.txt
+          mkdir -p approval-transfer
+          cp state-base-revision.txt approval-transfer/
+          if [ "$ASSET_KIND" = "content" ]; then
+            files="content/content_approvals.jsonl content/approval_events.jsonl"
+          else
+            files="media/media_approvals.jsonl media/approval_events.jsonl"
+          fi
+          for file in $files; do
+            test -f "ingestion-state/data/ingestion/$file" || { echo "::error::Missing approval state file: $file"; exit 1; }
+            install -D -m 0644 "ingestion-state/data/ingestion/$file" "approval-transfer/$file"
+          done
+          test "$(find approval-transfer -type f | wc -l)" -eq 3
+          tar -czf approval-transfer.tar.gz -C approval-transfer .
+          age --encrypt --recipient "$AGE_RECIPIENT" --output approval-transfer.tar.gz.age approval-transfer.tar.gz
+
+      - name: Upload encrypted approval decision only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: encrypted-human-approval-decision
+          path: approval-transfer.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+
+  persist-human-decision:
+    needs: prepare-human-decision
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out private state for approval persistence only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
+          path: ingestion-state
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
+
+      - name: Download encrypted approval decision
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: encrypted-human-approval-decision
+          path: encrypted-transfer
+
+      - name: Decrypt and validate approval artifact
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          identity="$RUNNER_TEMP/state-artifact-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          age --decrypt --identity "$identity" --output "$RUNNER_TEMP/approval-transfer.tar.gz" encrypted-transfer/approval-transfer.tar.gz.age
+          if tar -tzf "$RUNNER_TEMP/approval-transfer.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe approval archive path."
+            exit 1
+          fi
+          mkdir -p approval-transfer
+          tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/approval-transfer.tar.gz" -C approval-transfer
+          rm -f "$identity"
+          test -f approval-transfer/state-base-revision.txt
+          test "$(find approval-transfer -type f | wc -l)" -eq 3
+
+      - name: Verify base revision and persist exact approval records
         working-directory: ingestion-state
         run: |
+          set -euo pipefail
+          expected="$(cat ../approval-transfer/state-base-revision.txt)"
+          actual="$(git rev-parse HEAD)"
+          test "$expected" = "$actual" || { echo "::error::Approval state changed while the decision was prepared. Refusing stale write; rerun the human decision against the latest state."; exit 1; }
+          for file in content/content_approvals.jsonl content/approval_events.jsonl media/media_approvals.jsonl media/approval_events.jsonl; do
+            if [ -f "../approval-transfer/$file" ]; then
+              install -D -m 0644 "../approval-transfer/$file" "data/ingestion/$file"
+            fi
+          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A data/ingestion/content/ data/ingestion/media/
-          git commit -m "Record human content/media review decision"
+          git add data/ingestion/content/content_approvals.jsonl data/ingestion/content/approval_events.jsonl data/ingestion/media/media_approvals.jsonl data/ingestion/media/approval_events.jsonl
+          if git diff --cached --quiet; then
+            echo "::error::No approval records changed; refusing an empty decision persistence."
+            exit 1
+          fi
+          git commit -m "Record exact-revision human approval decision"
           git push origin HEAD:main
