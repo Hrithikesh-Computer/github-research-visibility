@@ -98,17 +98,22 @@ jobs:
       - name: Package encrypted approval decision
         env:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+          ASSET_KIND: ${{ inputs.asset_kind }}
         run: |
           set -euo pipefail
           git -C ingestion-state rev-parse HEAD > state-base-revision.txt
           mkdir -p approval-transfer
           cp state-base-revision.txt approval-transfer/
-          for file in content/content_approvals.jsonl content/content_review_events.jsonl media/media_approvals.jsonl media/media_review_events.jsonl; do
-            if [ -f "ingestion-state/data/ingestion/$file" ]; then
-              install -D -m 0644 "ingestion-state/data/ingestion/$file" "approval-transfer/$file"
-            fi
+          if [ "$ASSET_KIND" = "content" ]; then
+            files="content/content_approvals.jsonl content/approval_events.jsonl"
+          else
+            files="media/media_approvals.jsonl media/approval_events.jsonl"
+          fi
+          for file in $files; do
+            test -f "ingestion-state/data/ingestion/$file" || { echo "::error::Missing approval state file: $file"; exit 1; }
+            install -D -m 0644 "ingestion-state/data/ingestion/$file" "approval-transfer/$file"
           done
-          test "$(find approval-transfer -type f | wc -l)" -ge 2
+          test "$(find approval-transfer -type f | wc -l)" -eq 3
           tar -czf approval-transfer.tar.gz -C approval-transfer .
           age --encrypt --recipient "$AGE_RECIPIENT" --output approval-transfer.tar.gz.age approval-transfer.tar.gz
 
@@ -163,7 +168,7 @@ jobs:
           tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/approval-transfer.tar.gz" -C approval-transfer
           rm -f "$identity"
           test -f approval-transfer/state-base-revision.txt
-          test "$(find approval-transfer -type f | wc -l)" -ge 2
+          test "$(find approval-transfer -type f | wc -l)" -eq 3
 
       - name: Verify base revision and persist exact approval records
         working-directory: ingestion-state
@@ -172,14 +177,14 @@ jobs:
           expected="$(cat ../approval-transfer/state-base-revision.txt)"
           actual="$(git rev-parse HEAD)"
           test "$expected" = "$actual" || { echo "::error::Approval state changed while the decision was prepared. Refusing stale write; rerun the human decision against the latest state."; exit 1; }
-          for file in content/content_approvals.jsonl content/content_review_events.jsonl media/media_approvals.jsonl media/media_review_events.jsonl; do
+          for file in content/content_approvals.jsonl content/approval_events.jsonl media/media_approvals.jsonl media/approval_events.jsonl; do
             if [ -f "../approval-transfer/$file" ]; then
               install -D -m 0644 "../approval-transfer/$file" "data/ingestion/$file"
             fi
           done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ingestion/content/content_approvals.jsonl data/ingestion/content/content_review_events.jsonl data/ingestion/media/media_approvals.jsonl data/ingestion/media/media_review_events.jsonl
+          git add data/ingestion/content/content_approvals.jsonl data/ingestion/content/approval_events.jsonl data/ingestion/media/media_approvals.jsonl data/ingestion/media/approval_events.jsonl
           if git diff --cached --quiet; then
             echo "::error::No approval records changed; refusing an empty decision persistence."
             exit 1
