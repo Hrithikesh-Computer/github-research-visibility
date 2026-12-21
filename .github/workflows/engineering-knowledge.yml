@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  # All workflows writing to the shared private state repository use one lock.
+  # Serializes state writers within this repository only. This is NOT a cross-repository lock; extracted writers must use the private state's central writer protocol.
   group: private-state-writes
   cancel-in-progress: false
 
@@ -26,10 +26,8 @@ jobs:
       - name: Validate private state repository configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
-          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
           test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-          test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_WRITE_TOKEN."; exit 1; }
       - name: Check out persistent engineering records
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -37,7 +35,7 @@ jobs:
           ref: main
           path: ingestion-state
           token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -61,6 +59,8 @@ jobs:
 
       - name: Persist project, topic and milestone snapshots
         working-directory: ingestion-state
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -69,5 +69,5 @@ jobs:
             echo "Knowledge snapshots are unchanged."
           else
             git commit -m "Rebuild evidence-linked engineering knowledge"
-            git push origin HEAD:main
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$STATE_TOKEN" | base64 -w0)" push origin HEAD:main
           fi
