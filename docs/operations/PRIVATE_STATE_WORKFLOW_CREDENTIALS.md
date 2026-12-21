@@ -56,6 +56,29 @@ Before allowing any writer in another repository:
 
 Do not create extracted repositories with direct private-state write tokens until this decision is implemented and tested.
 
+## Remaining legacy state writers — migration is not complete
+
+The three workflows above are the first isolated writers, not the entire platform. The current main branch still contains other workflows that use the private-state write token directly:
+
+- `persistent-ingestion.yml`
+- `engineering-analysis.yml`
+- `end-to-end-pipeline.yml`
+- `living-portfolio.yml`
+- `human-approval.yml`
+
+The manual `private-state-smoke-test.yml` is a separate exception: it deliberately probes read/write access on a temporary branch and must never write to `main`.
+
+These legacy workflows continue to share the repository-scoped `private-state-writes` concurrency group. Do not extract any of their responsibilities into another repository, and do not remove the existing workflows, until each writer has either been migrated to the read/generate + isolated persistence pattern or has a documented reason to remain a trusted write-capable workflow.
+
+For each remaining writer, the migration must preserve its exact state paths and domain invariants. In particular:
+- ingestion must retain idempotent event IDs and its bounded non-fast-forward retry;
+- engineering analysis must preserve evidence/change provenance and avoid duplicate event processing;
+- end-to-end orchestration must not race its component workflows or overwrite newer state;
+- portfolio draft generation must remain read-only with respect to public publication;
+- approval transitions must remain human-initiated, exact-asset and exact-revision operations.
+
+The three migrated workflows do not yet establish a platform-wide least-privilege boundary. Treat this PR as an incremental hardening step, not a completed security migration.
+
 ## First-run validation checklist
 
 - [ ] Confirm the read token can clone the private state repository but cannot push.
