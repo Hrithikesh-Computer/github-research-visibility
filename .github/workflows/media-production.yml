@@ -142,7 +142,10 @@ jobs:
           chmod 600 "$identity"
           age --decrypt --identity "$identity" --output "$RUNNER_TEMP/media-state.tar.gz" encrypted-media-transfer/media-state.tar.gz.age
           mkdir -p media-transfer
-          tar -tzf "$RUNNER_TEMP/media-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))' && { echo "::error::Unsafe archive path."; exit 1; } || true
+          if tar -tzf "$RUNNER_TEMP/media-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe archive path."
+            exit 1
+          fi
           tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/media-state.tar.gz" -C media-transfer
           rm -f "$identity"
 
@@ -158,7 +161,7 @@ jobs:
         run: |
           test -d ../media-transfer/data/ingestion/media
           mkdir -p data/ingestion/media
-          rsync -a --delete ../media-transfer/data/ingestion/media/ data/ingestion/media/
+          rsync -a ../media-transfer/data/ingestion/media/ data/ingestion/media/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/media/
