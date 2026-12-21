@@ -60,7 +60,7 @@ jobs:
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
         run: |
           python scripts/build_engineering_knowledge.py \
-            --config config/engineering_knowledge.json \
+            --config config/knowledge_map.json \
             --state-dir ingestion-state/data/ingestion \
             --output-dir generated-knowledge
 
