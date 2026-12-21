@@ -9,35 +9,39 @@ permissions:
   contents: read
 
 concurrency:
-  # All workflows writing to the shared private state repository use one lock.
   group: private-state-writes
   cancel-in-progress: false
 
 jobs:
-  analyze:
+  generate-analysis:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Check out platform code
+      - name: Check out trusted analysis code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
+          persist-credentials: false
 
-      - name: Validate private state repository configuration
+      - name: Validate read-only state and artifact encryption configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
-          STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
-          test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-          test -n "$STATE_TOKEN" || { echo "::error::Set secret STATE_REPOSITORY_WRITE_TOKEN."; exit 1; }
-      - name: Check out ingestion and analysis state
+          set -euo pipefail
+          test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY."; exit 1; }
+          test -n "$STATE_READ_TOKEN" || { echo "::error::Set read-only STATE_REPOSITORY_READ_TOKEN."; exit 1; }
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
+
+      - name: Check out ingestion state read-only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ vars.STATE_REPOSITORY }}
           ref: main
           path: ingestion-state
-          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
-          persist-credentials: true
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -45,8 +49,11 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Install dependencies and age
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
 
       - name: Validate source and run tests
         run: |
@@ -60,11 +67,88 @@ jobs:
           GITHUB_API_TIMEOUT: "30"
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
           ANALYSIS_MAX_EVENTS: "20"
-        run: python scripts/analyze_engineering_changes.py
+        run: python scripts/analyze_engineering_changes.py --state-dir ingestion-state/data/ingestion --max-events 20
 
-      - name: Persist evidence and change records
+      - name: Package encrypted analysis state
+        env:
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          git -C ingestion-state rev-parse HEAD > state-base-revision.txt
+          tar -czf analysis-state.tar.gz -C ingestion-state/data/ingestion .
+          mkdir -p analysis-transfer
+          cp state-base-revision.txt analysis-transfer/
+          cp analysis-state.tar.gz analysis-transfer/
+          tar -czf analysis-transfer.tar.gz -C analysis-transfer .
+          age --encrypt --recipient "$AGE_RECIPIENT" --output analysis-transfer.tar.gz.age analysis-transfer.tar.gz
+
+      - name: Upload encrypted analysis state only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: encrypted-engineering-analysis-state
+          path: analysis-transfer.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+
+  persist-analysis:
+    needs: generate-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out private state for persistence only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
+          path: ingestion-state
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
+
+      - name: Download encrypted analysis state
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: encrypted-engineering-analysis-state
+          path: encrypted-transfer
+
+      - name: Decrypt and validate analysis state
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          identity="$RUNNER_TEMP/state-artifact-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          age --decrypt --identity "$identity" --output "$RUNNER_TEMP/analysis-transfer.tar.gz" encrypted-transfer/analysis-transfer.tar.gz.age
+          if tar -tzf "$RUNNER_TEMP/analysis-transfer.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe archive path."
+            exit 1
+          fi
+          mkdir -p analysis-transfer
+          tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/analysis-transfer.tar.gz" -C analysis-transfer
+          rm -f "$identity"
+          test -f analysis-transfer/state-base-revision.txt
+          test -f analysis-transfer/analysis-state.tar.gz
+          if tar -tzf analysis-transfer/analysis-state.tar.gz | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe analysis archive path."
+            exit 1
+          fi
+          mkdir -p analysis-state
+          tar --no-same-owner --no-same-permissions -xzf analysis-transfer/analysis-state.tar.gz -C analysis-state
+
+      - name: Verify state revision and persist analysis snapshot
         working-directory: ingestion-state
         run: |
+          set -euo pipefail
+          expected="$(cat ../analysis-transfer/state-base-revision.txt)"
+          actual="$(git rev-parse HEAD)"
+          test "$expected" = "$actual" || { echo "::error::Private state changed during analysis. Refusing stale write; rerun from current state."; exit 1; }
+          rsync -a --delete ../analysis-state/ data/ingestion/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/
