@@ -44,7 +44,7 @@ jobs:
           repository: ${{ vars.STATE_REPOSITORY }}
           ref: main
           path: ingestion-state
-          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN || secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
           persist-credentials: false
 
       - name: Install Linux media dependencies
