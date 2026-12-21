@@ -55,6 +55,13 @@ jobs:
           python -m py_compile scripts/generate_evidence_content.py
           python -m unittest discover -s tests -v
 
+      - name: Seed generator workspace with existing content and approvals
+        run: |
+          mkdir -p generated-content/content
+          if [ -d ingestion-state/data/ingestion/content ]; then
+            cp -a ingestion-state/data/ingestion/content/. generated-content/content/
+          fi
+
       - name: Generate evidence-linked drafts
         env:
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
