@@ -11,8 +11,9 @@ on:
 permissions:
   contents: read
 
+# This workflow-level lock serializes this run with the other state writers
+# in this repository. It does not coordinate with workflows in other repos.
 concurrency:
-  # Serializes state writers within this repository only. This is NOT a cross-repository lock; extracted writers must use the private state's central writer protocol.
   group: private-state-writes
   cancel-in-progress: false
 
@@ -32,21 +33,24 @@ jobs:
       - name: Validate private state repository configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
+          STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
         run: |
           test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-      - name: Check out approved content and evidence
+          test -n "$STATE_READ_TOKEN" || { echo "::error::Set the read-only STATE_REPOSITORY_READ_TOKEN secret."; exit 1; }
+
+      - name: Check out approved content and evidence (read-only checkout)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ vars.STATE_REPOSITORY }}
           ref: main
           path: ingestion-state
-          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
           persist-credentials: false
 
       - name: Install Linux media dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg fonts-dejavu-core
+          sudo apt-get install --yes --no-install-recommends age ffmpeg fonts-dejavu-core
           ffmpeg -version
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
@@ -76,16 +80,90 @@ jobs:
         run: |
           python scripts/generate_ai_media.py --media-config config/media.json --state-dir ../ingestion-state/data/ingestion --output-dir media-artifacts
 
-      - name: Persist generated media files into state checkout
+      - name: Stage generated media in the transfer directory
         working-directory: app
         run: |
           python scripts/persist_media_files.py --state-dir ../ingestion-state/data/ingestion --generated-dir media-artifacts
+
+      - name: Prepare minimal media persistence artifact
+        run: |
+          mkdir -p media-transfer/data/ingestion
+          cp -a ingestion-state/data/ingestion/media media-transfer/data/ingestion/
+          git -C ingestion-state rev-parse HEAD > media-transfer/state-base-revision.txt
+
+      - name: Encrypt private media state for artifact transfer
+        env:
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+        run: |
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
+          tar -czf media-state.tar.gz -C media-transfer .
+          age --encrypt --recipient "$AGE_RECIPIENT" --output media-state.tar.gz.age media-state.tar.gz
+
+      - name: Upload encrypted media state only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: encrypted-engineering-media-state
+          path: media-state.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+
+  persist-media:
+    needs: generate-media
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out private state for the persistence-only job
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
+          path: ingestion-state
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
+
+      - name: Download encrypted media state
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: encrypted-engineering-media-state
+          path: encrypted-media-transfer
+
+      - name: Decrypt media state in persistence job
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          identity="$RUNNER_TEMP/state-artifact-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          age --decrypt --identity "$identity" --output "$RUNNER_TEMP/media-state.tar.gz" encrypted-media-transfer/media-state.tar.gz.age
+          mkdir -p media-transfer
+          if tar -tzf "$RUNNER_TEMP/media-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe archive path."
+            exit 1
+          fi
+          tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/media-state.tar.gz" -C media-transfer
+          rm -f "$identity"
+
+      - name: Verify private-state revision has not changed
+        working-directory: ingestion-state
+        run: |
+          expected="$(cat ../media-transfer/state-base-revision.txt)"
+          actual="$(git rev-parse HEAD)"
+          test "$expected" = "$actual" || { echo "::error::Private state changed during media generation. Refusing to overwrite newer state; rerun generation."; exit 1; }
 
       - name: Persist generated media drafts to private state
         working-directory: ingestion-state
         env:
           STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
+          test -d ../media-transfer/data/ingestion/media
+          mkdir -p data/ingestion/media
+          rsync -a ../media-transfer/data/ingestion/media/ data/ingestion/media/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/media/
@@ -95,16 +173,6 @@ jobs:
             git commit -m "Store generated media drafts for human review"
             git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$STATE_TOKEN" | base64 -w0)" push origin HEAD:main
           fi
-
-      - name: Upload media drafts and review records
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: engineering-media-drafts
-          path: |
-            app/media-artifacts/
-            ingestion-state/data/ingestion/media/
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Write review instructions
         run: |

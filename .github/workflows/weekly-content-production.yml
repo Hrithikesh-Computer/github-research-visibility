@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Serializes state writers within this repository only. This is NOT a cross-repository lock; extracted writers must use the private state's central writer protocol.
+  # This serializes writers only inside this repository, not across repositories.
   group: private-state-writes
   cancel-in-progress: false
 
@@ -22,20 +22,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
+          persist-credentials: false
 
       - name: Validate private state repository configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
+          STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
         run: |
           test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-      - name: Check out evidence and knowledge records
+          test -n "$STATE_READ_TOKEN" || { echo "::error::Set the read-only STATE_REPOSITORY_READ_TOKEN secret."; exit 1; }
+
+      - name: Check out evidence and knowledge records (read-only checkout)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ vars.STATE_REPOSITORY }}
           ref: main
           path: ingestion-state
-          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          token: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
           persist-credentials: false
+
+      - name: Install artifact encryption utility
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -51,24 +60,97 @@ jobs:
           python -m py_compile scripts/generate_evidence_content.py
           python -m unittest discover -s tests -v
 
+      - name: Seed generator workspace with existing content and approvals
+        run: |
+          mkdir -p generated-content/content
+          if [ -d ingestion-state/data/ingestion/content ]; then
+            cp -a ingestion-state/data/ingestion/content/. generated-content/content/
+          fi
+
       - name: Generate evidence-linked drafts
         env:
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
           KNOWLEDGE_OUTPUT_DIR: ingestion-state/data/ingestion
-          CONTENT_OUTPUT_DIR: ingestion-state/data/ingestion/content
+          CONTENT_OUTPUT_DIR: generated-content/content
         run: |
           python scripts/generate_evidence_content.py \
             --content-config config/content.json \
             --repository-config config/repositories.json \
             --knowledge-dir ingestion-state/data/ingestion \
             --state-dir ingestion-state/data/ingestion \
-            --output-dir ingestion-state/data/ingestion/content
+            --output-dir generated-content/content
 
-      - name: Persist draft assets and review records
+      - name: Encrypt private content state for artifact transfer
+        env:
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+        run: |
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
+          mkdir -p generated-content
+          git -C ingestion-state rev-parse HEAD > generated-content/state-base-revision.txt
+          tar -czf content-state.tar.gz -C generated-content .
+          age --encrypt --recipient "$AGE_RECIPIENT" --output content-state.tar.gz.age content-state.tar.gz
+
+      - name: Upload encrypted content state only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: encrypted-engineering-content-state
+          path: content-state.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+
+  persist-drafts:
+    needs: generate-drafts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out private state for the persistence-only job
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
+          path: ingestion-state
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
+
+      - name: Download encrypted content state
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: encrypted-engineering-content-state
+          path: encrypted-content-transfer
+
+      - name: Decrypt content state in persistence job
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          identity="$RUNNER_TEMP/state-artifact-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          age --decrypt --identity "$identity" --output "$RUNNER_TEMP/content-state.tar.gz" encrypted-content-transfer/content-state.tar.gz.age
+          mkdir -p content-transfer
+          if tar -tzf "$RUNNER_TEMP/content-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe archive path."
+            exit 1
+          fi
+          tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/content-state.tar.gz" -C content-transfer
+          rm -f "$identity"
+
+      - name: Verify state revision and persist content drafts
         working-directory: ingestion-state
         env:
           STATE_TOKEN: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
         run: |
+          expected="$(cat ../content-transfer/state-base-revision.txt)"
+          actual="$(git rev-parse HEAD)"
+          test "$expected" = "$actual" || { echo "::error::Private state changed during content generation. Refusing stale write; rerun the workflow."; exit 1; }
+          test -d ../content-transfer/content
+          mkdir -p data/ingestion/content
+          rsync -a ../content-transfer/content/ data/ingestion/content/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/content/
