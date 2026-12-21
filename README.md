@@ -1,5 +1,7 @@
 # GitHub Research Visibility
 
+> **Portfolio pillar 04 — Research intelligence and engineering automation.** A personal, evidence-led engineering intelligence workspace. It collects public GitHub repository activity, preserves normalized events, derives source-linked engineering changes, builds a cross-repository knowledge layer, and generates review-only portfolio and content drafts.
+
 A personal, evidence-led engineering intelligence workspace. It collects public GitHub repository activity, preserves normalized events, derives source-linked engineering changes, builds a cross-repository knowledge layer, and generates review-only portfolio and content drafts.
 
 ## Automated quality gates
