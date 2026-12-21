@@ -127,7 +127,10 @@ jobs:
           chmod 600 "$identity"
           age --decrypt --identity "$identity" --output "$RUNNER_TEMP/knowledge-state.tar.gz" encrypted-knowledge-transfer/knowledge-state.tar.gz.age
           mkdir -p knowledge-transfer
-          tar -tzf "$RUNNER_TEMP/knowledge-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))' && { echo "::error::Unsafe archive path."; exit 1; } || true
+          if tar -tzf "$RUNNER_TEMP/knowledge-state.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::Unsafe archive path."
+            exit 1
+          fi
           tar --no-same-owner --no-same-permissions -xzf "$RUNNER_TEMP/knowledge-state.tar.gz" -C knowledge-transfer
           rm -f "$identity"
 
