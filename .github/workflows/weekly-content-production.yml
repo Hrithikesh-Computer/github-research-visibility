@@ -27,10 +27,10 @@ jobs:
       - name: Validate private state repository configuration
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
-          STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN || secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
         run: |
           test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
-          test -n "$STATE_READ_TOKEN" || { echo "::error::Set STATE_REPOSITORY_READ_TOKEN (preferred) or the existing write token."; exit 1; }
+          test -n "$STATE_READ_TOKEN" || { echo "::error::Set the read-only STATE_REPOSITORY_READ_TOKEN secret."; exit 1; }
 
       - name: Check out evidence and knowledge records (read-only checkout)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
