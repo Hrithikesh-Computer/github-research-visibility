@@ -85,11 +85,16 @@ jobs:
         run: |
           python scripts/persist_media_files.py --state-dir ../ingestion-state/data/ingestion --generated-dir media-artifacts
 
+      - name: Capture private-state base revision
+        run: git -C ingestion-state rev-parse HEAD > media-state-base-revision.txt
+
       - name: Upload media drafts for isolated persistence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: engineering-media-state
-          path: ingestion-state/data/ingestion/media/
+          path: |
+            ingestion-state/data/ingestion/media/
+            media-state-base-revision.txt
           if-no-files-found: error
           retention-days: 1
 
@@ -116,12 +121,23 @@ jobs:
           name: engineering-media-state
           path: media-transfer
 
+      - name: Verify private-state revision has not changed
+        working-directory: ingestion-state
+        run: |
+          expected="$(cat ../media-transfer/media-state-base-revision.txt)"
+          actual="$(git rev-parse HEAD)"
+          test "$expected" = "$actual" || { echo "::error::Private state changed during media generation. Refusing to overwrite newer state; rerun generation."; exit 1; }
+
       - name: Persist generated media drafts to private state
         working-directory: ingestion-state
         run: |
-          test -d ../media-transfer
+          test -d ../media-transfer/ingestion-state/data/ingestion/media || test -d ../media-transfer/data/ingestion/media
           mkdir -p data/ingestion/media
-          rsync -a --delete ../media-transfer/ data/ingestion/media/
+          if [ -d ../media-transfer/ingestion-state/data/ingestion/media ]; then
+            rsync -a --delete ../media-transfer/ingestion-state/data/ingestion/media/ data/ingestion/media/
+          else
+            rsync -a --delete ../media-transfer/data/ingestion/media/ data/ingestion/media/
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/media/
