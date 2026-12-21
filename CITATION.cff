@@ -4,7 +4,7 @@ title: "GitHub Research Visibility"
 abstract: "An evidence-led engineering intelligence workspace for public GitHub activity ingestion, provenance-linked analysis, cross-repository knowledge, and human-reviewed portfolio outputs."
 authors:
   - family-names: "Nimje"
-    given-names: "Ritikesh Vijay"
+    given-names: "Ritikesh"
 repository-code: "https://github.com/Hrithikesh-Computer/github-research-visibility"
 url: "https://github.com/Hrithikesh-Computer/github-research-visibility"
 keywords:
