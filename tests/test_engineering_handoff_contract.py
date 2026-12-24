@@ -40,11 +40,12 @@ class EngineeringHandoffContractTests(unittest.TestCase):
         )
         self.assertNotIn("L3_execute", properties["authority_ceiling"]["enum"])
         self.assertNotIn("L4_consequential", properties["authority_ceiling"]["enum"])
+        self.assertNotIn("execution_request", properties["handoff_type"]["enum"])
 
     def test_handoff_requires_idempotency_and_evidence_provenance(self):
         schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
         required = set(schema["required"])
-        self.assertTrue({"handoff_id", "correlation_id", "idempotency_key", "evidence_ids", "payload_ref"} <= required)
+        self.assertTrue({"handoff_id", "correlation_id", "idempotency_key", "evidence_ids", "payload_ref", "expires_at"} <= required)
 
     def test_handoff_schema_is_closed_and_draft_2020_12(self):
         schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
