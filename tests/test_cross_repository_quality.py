@@ -1,6 +1,10 @@
+import io
+import json
 import unittest
-from unittest.mock import patch
+from email.message import Message
+from unittest.mock import MagicMock, patch
 
+from scripts import check_cross_repository_quality as quality
 from scripts.check_cross_repository_quality import (
     markdown_targets,
     significant_words,
@@ -12,6 +16,74 @@ from scripts.check_cross_repository_quality import (
 
 
 class CrossRepositoryQualityTests(unittest.TestCase):
+
+    def test_request_json_caches_successful_api_reads(self):
+        quality.request_json.cache_clear()
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"ok": true}'
+        with patch.object(quality, "urlopen", return_value=response) as urlopen:
+            first = quality.request_json("https://api.github.com/test/cache")
+            second = quality.request_json("https://api.github.com/test/cache")
+        self.assertEqual(first, {"ok": True})
+        self.assertEqual(second, {"ok": True})
+        urlopen.assert_called_once()
+        quality.request_json.cache_clear()
+
+    def test_request_json_retries_primary_rate_limit(self):
+        quality.request_json.cache_clear()
+        headers = Message()
+        headers["X-RateLimit-Remaining"] = "0"
+        headers["X-RateLimit-Reset"] = "1"
+        error = quality.HTTPError(
+            "https://api.github.com/test/retry",
+            403,
+            "rate limited",
+            headers,
+            io.BytesIO(b'{"message":"API rate limit exceeded"}'),
+        )
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"ok": true}'
+        with patch.object(quality, "urlopen", side_effect=[error, response]) as urlopen, patch.object(quality.time, "sleep"):
+            result = quality.request_json("https://api.github.com/test/retry")
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(urlopen.call_count, 2)
+        quality.request_json.cache_clear()
+
+
+    def test_request_json_fails_fast_when_primary_quota_will_not_reset_soon(self):
+        quality.request_json.cache_clear()
+        headers = Message()
+        headers["X-RateLimit-Remaining"] = "0"
+        headers["X-RateLimit-Reset"] = "4600"
+        error = quality.HTTPError(
+            "https://api.github.com/test/quota",
+            403,
+            "forbidden",
+            headers,
+            io.BytesIO(b'{"message":"API rate limit exceeded for installation"}'),
+        )
+        with patch.object(quality, "urlopen", side_effect=error), patch.object(quality.time, "time", return_value=1000), patch.object(quality.time, "sleep") as sleep:
+            with self.assertRaisesRegex(ValueError, "GITHUB_REPOSITORY_READ_TOKEN"):
+                quality.request_json("https://api.github.com/test/quota")
+        sleep.assert_not_called()
+        quality.request_json.cache_clear()
+
+    def test_request_json_reports_permission_403_without_retrying(self):
+        quality.request_json.cache_clear()
+        headers = Message()
+        error = quality.HTTPError(
+            "https://api.github.com/test/forbidden",
+            403,
+            "forbidden",
+            headers,
+            io.BytesIO(b'{"message":"Resource not accessible by integration"}'),
+        )
+        with patch.object(quality, "urlopen", side_effect=error) as urlopen:
+            with self.assertRaisesRegex(ValueError, "Resource not accessible by integration"):
+                quality.request_json("https://api.github.com/test/forbidden")
+        urlopen.assert_called_once()
+        quality.request_json.cache_clear()
+
     def test_accepts_relationships_between_registered_projects(self):
         registry = {
             "relationship_types": ["complements", "showcases"],
