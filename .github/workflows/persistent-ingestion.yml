@@ -63,9 +63,9 @@ jobs:
           python -m pip install --disable-pip-version-check -r requirements.txt
 
       - name: Set up Go for pinned age release
-        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
         with:
-          go-version: "1.24.0"
+          go-version: "1.27.0"
           cache: false
 
       - name: Install pinned age v1.4.0
@@ -129,6 +129,7 @@ jobs:
             --producer github-ingestion \
             --consumer engineering-analysis \
             --payload-ref events.jsonl \
+            --snapshot-payload \
             --source-state-revision "$(git -C state-checkout rev-parse HEAD)" \
             --correlation-id "$GITHUB_RUN_ID" \
             --ttl-hours 36
@@ -189,9 +190,9 @@ jobs:
 
       - name: Set up Go for pinned age release
         if: steps.receipt.outputs.skip != 'true'
-        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
         with:
-          go-version: "1.24.0"
+          go-version: "1.27.0"
           cache: false
 
       - name: Install pinned age v1.4.0

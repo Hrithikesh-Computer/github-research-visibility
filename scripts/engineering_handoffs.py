@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -81,6 +82,45 @@ def digest(path):
     return value.hexdigest()
 
 
+def snapshot_payload(state_dir, source_ref):
+    """Persist a payload under an immutable, content-addressed path."""
+    state = Path(state_dir)
+    source = safe_file(state, source_ref)
+    payload_digest = digest(source)
+    source_name = Path(source_ref).name
+    stem = re.sub(r"[^A-Za-z0-9_.-]+", "-", Path(source_name).stem).strip(".-")
+    suffix = Path(source_name).suffix or ".bin"
+    if not stem:
+        raise ValueError("payload_ref must have a usable filename")
+    operations = state / "operations"
+    payload_dir = operations / "payloads"
+    if operations.is_symlink() or payload_dir.is_symlink():
+        raise ValueError("payload snapshot directories must not be symlinks")
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    relative = Path("operations") / "payloads" / f"{stem}-{payload_digest}{suffix}"
+    target = state / relative
+    if target.is_symlink():
+        raise ValueError("Refusing symlinked payload snapshot")
+    if target.exists():
+        if not target.is_file() or digest(target) != payload_digest:
+            raise ValueError("Existing content-addressed payload does not match its digest")
+        return relative.as_posix()
+    fd, temporary = tempfile.mkstemp(prefix=target.name + ".", dir=str(payload_dir))
+    try:
+        with os.fdopen(fd, "wb") as destination, source.open("rb") as origin:
+            shutil.copyfileobj(origin, destination)
+            destination.flush()
+            os.fsync(destination.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    if digest(target) != payload_digest:
+        target.unlink(missing_ok=True)
+        raise ValueError("Payload snapshot verification failed after write")
+    return relative.as_posix()
+
+
 def load_schema():
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
@@ -106,13 +146,19 @@ def evidence_ids(state_dir):
 def create_handoff(args):
     state_dir = Path(args.state_dir)
     payload = safe_file(state_dir, args.payload_ref)
+    payload_sha = digest(payload)
+    payload_ref = args.payload_ref
+    if getattr(args, "snapshot_payload", False):
+        payload_ref = snapshot_payload(state_dir, args.payload_ref)
+        payload = safe_file(state_dir, payload_ref)
+        if digest(payload) != payload_sha:
+            raise ValueError("Immutable payload snapshot digest does not match source")
     source_revision = args.source_state_revision
     if not SHA_RE.fullmatch(source_revision):
         raise ValueError("source_state_revision must be a 40-64 character Git SHA")
     if args.ttl_hours < 1 or args.ttl_hours > 168:
         raise ValueError("ttl_hours must be between 1 and 168")
     now = utc_now()
-    payload_sha = digest(payload)
     refs = evidence_ids(state_dir) if args.include_all_evidence else []
     attempt = args.attempt
     retry_of = args.retry_of
@@ -169,7 +215,7 @@ def create_handoff(args):
         "authority_ceiling": "L2_propose",
         "approval_required": False,
         "evidence_ids": refs,
-        "payload_ref": args.payload_ref,
+        "payload_ref": payload_ref,
         "payload_sha256": payload_sha,
         "source_state_revision": source_revision,
         "policy_ref": "governance_pending_gdi_validation",
@@ -250,6 +296,9 @@ def validate_latest(args):
         raise ValueError(f"Payload digest mismatch: {record['payload_ref']}")
     if args.expected_payload_ref and record["payload_ref"] != args.expected_payload_ref:
         raise ValueError("Hand-off payload reference does not match this consumer's expected input")
+    expected_prefix = getattr(args, "expected_payload_prefix", None)
+    if expected_prefix and not record["payload_ref"].startswith(expected_prefix):
+        raise ValueError("Hand-off payload reference is outside this consumer's expected snapshot namespace")
     available = set(evidence_ids(state_dir))
     missing = set(record["evidence_ids"]) - available
     if missing:
@@ -346,6 +395,9 @@ def validate_next(args):
         raise ValueError(f"Payload digest mismatch: {record['payload_ref']}")
     if args.expected_payload_ref and record["payload_ref"] != args.expected_payload_ref:
         raise ValueError("Hand-off payload reference does not match this consumer's expected input")
+    expected_prefix = getattr(args, "expected_payload_prefix", None)
+    if expected_prefix and not record["payload_ref"].startswith(expected_prefix):
+        raise ValueError("Hand-off payload reference is outside this consumer's expected snapshot namespace")
     available = set(evidence_ids(state_dir))
     missing = set(record["evidence_ids"]) - available
     if missing:
@@ -423,6 +475,9 @@ def claim_next(args):
         raise ValueError(f"Payload digest mismatch: {record['payload_ref']}")
     if args.expected_payload_ref and record["payload_ref"] != args.expected_payload_ref:
         raise ValueError("Hand-off payload reference does not match this consumer's expected input")
+    expected_prefix = getattr(args, "expected_payload_prefix", None)
+    if expected_prefix and not record["payload_ref"].startswith(expected_prefix):
+        raise ValueError("Hand-off payload reference is outside this consumer's expected snapshot namespace")
     available = set(evidence_ids(state_dir))
     missing = set(record["evidence_ids"]) - available
     if missing:
@@ -571,6 +626,7 @@ def parser():
     create.add_argument("--attempt", type=int, default=1)
     create.add_argument("--retry-of")
     create.add_argument("--include-all-evidence", action="store_true")
+    create.add_argument("--snapshot-payload", action="store_true", help="Store a content-addressed immutable payload snapshot")
     create.set_defaults(func=create_handoff)
     transition = commands.add_parser("transition")
     transition.add_argument("--state-dir", required=True)
@@ -586,6 +642,7 @@ def parser():
     validate.add_argument("--consumer", required=True)
     validate.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
     validate.add_argument("--expected-payload-ref")
+    validate.add_argument("--expected-payload-prefix")
     validate.add_argument("--expected-producer")
     validate.set_defaults(func=validate_latest)
     stats = commands.add_parser("queue-stats")
@@ -596,6 +653,7 @@ def parser():
     next_item.add_argument("--consumer", required=True)
     next_item.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
     next_item.add_argument("--expected-payload-ref")
+    next_item.add_argument("--expected-payload-prefix")
     next_item.add_argument("--expected-producer")
     next_item.set_defaults(func=validate_next)
     claim = commands.add_parser("claim-next")
@@ -603,6 +661,7 @@ def parser():
     claim.add_argument("--consumer", required=True)
     claim.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
     claim.add_argument("--expected-payload-ref")
+    claim.add_argument("--expected-payload-prefix")
     claim.add_argument("--expected-producer")
     claim.add_argument("--lease-owner", required=True)
     claim.add_argument("--lease-seconds", type=int, default=3600)

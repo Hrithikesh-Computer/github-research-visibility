@@ -39,33 +39,38 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           INGESTION_STATE_DIR: data/ingestion
         run: python scripts/collect_operational_metrics.py
+      - name: Set up Go for native post-quantum age support
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: "1.27.0"
+          cache: false
+      - name: Install pinned age CLI
+        run: |
+          go install filippo.io/age/cmd/...@v1.4.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          age --version
       - name: Package and encrypt operational artifacts
         env:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           set -euo pipefail
           test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
-          age_version="v1.4.0"
-          age_archive="age-${age_version}-linux-amd64.tar.gz"
-          age_url="https://github.com/FiloSottile/age/releases/download/${age_version}/${age_archive}"
-          age_sha256="63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
-          install_dir="$RUNNER_TEMP/age-install"
-          mkdir -p "$install_dir"
-          curl --fail --location --retry 3 --output "$install_dir/$age_archive" "$age_url"
-          echo "$age_sha256  $install_dir/$age_archive" | sha256sum --check --status
-          tar -xzf "$install_dir/$age_archive" -C "$install_dir"
-          test -x "$install_dir/age/age"
-          test -x "$install_dir/age/age-plugin-pq"
-          sudo install -m 0755 "$install_dir/age/age" /usr/local/bin/age
-          sudo install -m 0755 "$install_dir/age/age-keygen" /usr/local/bin/age-keygen
-          sudo install -m 0755 "$install_dir/age/age-plugin-pq" /usr/local/bin/age-plugin-pq
-          age --version
-          command -v age-plugin-pq
-          printf 'backup-encryption-smoke-test\n' > "$install_dir/smoke-test.txt"
+          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
+          temp_dir="$RUNNER_TEMP/age-smoke-test"
+          mkdir -p "$temp_dir"
+          identity="$temp_dir/identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          printf 'backup-encryption-smoke-test\n' > "$temp_dir/plain.txt"
           age --encrypt --recipient "$AGE_RECIPIENT" \
-            --output "$install_dir/smoke-test.txt.age" "$install_dir/smoke-test.txt"
-          test -s "$install_dir/smoke-test.txt.age"
-          rm -rf "$install_dir"
+            --output "$temp_dir/smoke-test.txt.age" "$temp_dir/plain.txt"
+          age --decrypt --identity "$identity" \
+            --output "$temp_dir/decrypted.txt" "$temp_dir/smoke-test.txt.age"
+          cmp "$temp_dir/plain.txt" "$temp_dir/decrypted.txt"
+          echo "Post-quantum age encryption/decryption round trip passed."
+          rm -rf "$temp_dir"
           staging="$RUNNER_TEMP/operational-health"
           mkdir -p "$staging"
           if [ -d data/ingestion/operations ]; then

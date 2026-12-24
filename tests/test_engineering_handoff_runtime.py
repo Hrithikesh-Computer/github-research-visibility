@@ -38,6 +38,7 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
             "attempt": 1,
             "retry_of": None,
             "include_all_evidence": False,
+            "snapshot_payload": False,
         }
         args.update(overrides)
         output = io.StringIO()
@@ -52,6 +53,7 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
             "handoff_type": "evidence",
             "expected_payload_ref": "events.jsonl",
             "expected_producer": "github-ingestion",
+            "expected_payload_prefix": None,
         }
         args.update(overrides)
         output = io.StringIO()
@@ -75,6 +77,34 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         self.assertEqual(validated["handoff_id"], created["handoff_id"])
         self.assertEqual(validated["source_state_revision"], self.revision)
         self.assertEqual(validated["evidence_count"], 0)
+
+    def test_snapshot_payload_is_immutable_after_source_changes(self):
+        created = self.create(snapshot_payload=True)
+        record = self.read_handoff(created["handoff_id"])
+        payload_ref = record["payload_ref"]
+        self.assertTrue(payload_ref.startswith("operations/payloads/events-"))
+        snapshot = self.state / payload_ref
+        original_digest = handoffs.digest(snapshot)
+        self.assertEqual(original_digest, record["payload_sha256"])
+
+        (self.state / "events.jsonl").write_text(
+            '{"event_id":"new-ingestion-run"}\\n', encoding="utf-8"
+        )
+        validated = self.validate(
+            expected_payload_ref=None,
+            expected_payload_prefix="operations/payloads/events-",
+        )
+        self.assertTrue(validated["valid"])
+        self.assertEqual(validated["payload_sha256"], original_digest)
+        self.assertEqual(handoffs.digest(snapshot), original_digest)
+
+    def test_expected_payload_prefix_rejects_other_namespaces(self):
+        self.create(snapshot_payload=True)
+        with self.assertRaisesRegex(ValueError, "expected snapshot namespace"):
+            self.validate(
+                expected_payload_ref=None,
+                expected_payload_prefix="operations/payloads/engineering_changes-",
+            )
 
     def test_create_is_idempotent_for_same_source_and_correlation(self):
         first = self.create()
@@ -110,10 +140,12 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         analysis = (root / ".github/workflows/engineering-analysis.yml").read_text(encoding="utf-8")
         knowledge = (root / ".github/workflows/engineering-knowledge.yml").read_text(encoding="utf-8")
         self.assertIn("--handoff-type evidence", ingestion)
+        self.assertIn("--snapshot-payload", ingestion)
         self.assertIn("--consumer engineering-analysis", analysis)
         self.assertIn("--handoff-type analysis", analysis)
+        self.assertIn("--snapshot-payload", analysis)
         self.assertIn("--consumer engineering-knowledge", knowledge)
-        self.assertIn("--expected-payload-ref engineering_changes.jsonl", knowledge)
+        self.assertIn("--expected-payload-prefix operations/payloads/engineering_changes-", knowledge)
 
     def test_expired_latest_handoff_is_rejected(self):
         created = self.create()
