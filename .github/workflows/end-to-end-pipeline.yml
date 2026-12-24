@@ -33,6 +33,7 @@ jobs:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
           STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           set -euo pipefail
           test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY."; exit 1; }
