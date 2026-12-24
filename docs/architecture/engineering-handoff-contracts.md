@@ -6,7 +6,7 @@ The orchestration layer needs a stable way to pass evidence and proposals betwee
 
 ## Contract
 
-The first contract is `engineering_handoff.v1`, defined in `schemas/engineering_handoff.schema.json`. The registry is `contracts/registry.json`.
+`engineering_handoff.v1` remains unchanged and immutable in `schemas/engineering_handoff.schema.json`. This stage integration uses `engineering_handoff.v2`, defined in `schemas/engineering_handoff_v2.schema.json`. Both are registered in `contracts/registry.json`.
 
 Each hand-off carries:
 - stable hand-off, correlation, and idempotency identifiers, plus an attempt number and optional link to the previous failed attempt;
@@ -22,7 +22,7 @@ A consumer must treat the payload as untrusted data and independently validate i
 
 ## Compatibility and activation
 
-PR #96 introduces the contract as `proposed`. This integration activates it only together with its producer and consumer stages, validation tests, and private-state persistence path. Pre-activation schema tightening is permitted because no v1 hand-offs are yet in service. Once activated, v1 is immutable except for compatible optional additions; a breaking change requires a new contract identifier/version. Unknown identifiers or versions must fail closed.
+`engineering_handoff.v1` is already active and remains unchanged. The v2 contract is activated together with its producer and consumer stages, validation tests, and private-state persistence path. New required fields and retry lineage belong in v2; they are not back-ported into v1. Once activated, each version is immutable except for compatible optional additions; a breaking change requires a new contract identifier/version. Unknown identifiers or versions must fail closed.
 
 ## Stage integration
 
