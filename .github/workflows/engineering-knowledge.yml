@@ -63,6 +63,15 @@ jobs:
       - name: Prepare knowledge output directory
         run: mkdir -p generated-knowledge
 
+      - name: Validate analysis hand-off
+        run: >-
+          python scripts/engineering_handoffs.py validate-latest
+          --state-dir ingestion-state/data/ingestion
+          --consumer engineering-knowledge
+          --handoff-type analysis
+          --expected-payload-ref engineering_changes.jsonl
+          --expected-producer engineering-analysis
+
       - name: Build evidence-linked knowledge snapshots
         env:
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
