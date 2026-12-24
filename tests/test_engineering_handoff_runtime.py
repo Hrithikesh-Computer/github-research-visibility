@@ -93,6 +93,17 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No evidence hand-off"):
             self.validate(consumer="unrelated-stage")
 
+    def test_workflow_stages_validate_and_emit_expected_handoffs(self):
+        root = Path(__file__).resolve().parents[1]
+        ingestion = (root / ".github/workflows/persistent-ingestion.yml").read_text(encoding="utf-8")
+        analysis = (root / ".github/workflows/engineering-analysis.yml").read_text(encoding="utf-8")
+        knowledge = (root / ".github/workflows/engineering-knowledge.yml").read_text(encoding="utf-8")
+        self.assertIn("--handoff-type evidence", ingestion)
+        self.assertIn("--consumer engineering-analysis", analysis)
+        self.assertIn("--handoff-type analysis", analysis)
+        self.assertIn("--consumer engineering-knowledge", knowledge)
+        self.assertIn("--expected-payload-ref engineering_changes.jsonl", knowledge)
+
     def test_invalid_git_revision_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Git SHA"):
             self.create(source_state_revision="not-a-revision")
