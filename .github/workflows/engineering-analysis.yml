@@ -103,7 +103,7 @@ jobs:
             --state-dir ingestion-state/data/ingestion \
             --consumer engineering-analysis \
             --handoff-type evidence \
-            --expected-payload-ref events.jsonl \
+            --expected-payload-prefix operations/payloads/events- \
             --expected-producer github-ingestion \
             --lease-owner "$GITHUB_RUN_ID" \
             --lease-seconds 3600)"
@@ -136,6 +136,7 @@ jobs:
               --producer engineering-analysis \
               --consumer engineering-knowledge \
               --payload-ref engineering_changes.jsonl \
+              --snapshot-payload \
               --source-state-revision "$(git -C ingestion-state rev-parse HEAD)" \
               --correlation-id "$GITHUB_RUN_ID" \
               --ttl-hours 36 \
