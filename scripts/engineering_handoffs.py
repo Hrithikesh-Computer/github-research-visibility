@@ -272,7 +272,11 @@ def transition_handoff(args):
         raise ValueError("state directory must not be a symlink")
     if "/" in args.handoff_id or "\\" in args.handoff_id or args.handoff_id in (".", ".."):
         raise ValueError("handoff_id must be a hand-off identifier")
-    path = state_dir / HANDOFF_DIR / (args.handoff_id + ".json")
+    operations_dir = state_dir / "operations"
+    directory = state_dir / HANDOFF_DIR
+    if operations_dir.is_symlink() or directory.is_symlink():
+        raise ValueError("handoff directories must not be symlinks")
+    path = directory / (args.handoff_id + ".json")
     if path.is_symlink() or not path.is_file():
         raise ValueError("handoff_id does not identify a persisted hand-off")
     record = json.loads(path.read_text(encoding="utf-8"))
