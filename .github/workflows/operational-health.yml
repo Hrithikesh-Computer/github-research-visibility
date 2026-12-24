@@ -34,6 +34,8 @@ jobs:
           python -m pip install --disable-pip-version-check playwright==1.66.1
           python -m playwright install --with-deps chromium
       - name: Check hosted Streamlit apps in a real browser
+        id: streamlit-health
+        continue-on-error: true
         run: python scripts/check_streamlit_apps.py
       - name: Collect workflow health
         env:
@@ -97,3 +99,9 @@ jobs:
           path: operational-health.tar.gz.age
           if-no-files-found: error
           retention-days: 14
+
+      - name: Report Streamlit health failures after backup
+        if: steps.streamlit-health.outcome == 'failure'
+        run: |
+          echo "::error::At least one hosted Streamlit application failed its browser readiness check. The operational backup was still collected."
+          exit 1
