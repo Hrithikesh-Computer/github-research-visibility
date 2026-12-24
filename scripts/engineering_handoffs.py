@@ -274,6 +274,20 @@ def validate_latest(args):
 
 
 
+def write_handoff_record(path, record):
+    fd, temporary = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def validate_next(args):
     """Select the oldest unconsumed hand-off for this consumer.
 
@@ -356,6 +370,97 @@ def validate_next(args):
     }, sort_keys=True))
 
 
+def claim_next(args):
+    """Claim the oldest eligible hand-off with a bounded, expiring lease."""
+    state_dir = Path(args.state_dir)
+    operations_dir = state_dir / "operations"
+    directory = state_dir / HANDOFF_DIR
+    if state_dir.is_symlink() or operations_dir.is_symlink() or directory.is_symlink():
+        raise ValueError("state and handoff directories must not be symlinks")
+    if not directory.exists():
+        print(json.dumps({"valid": True, "has_work": False, "reason": "queue_empty"}))
+        return
+    now = utc_now()
+    candidates = []
+    for path in directory.glob("*.json"):
+        if path.is_symlink():
+            raise ValueError(f"Refusing symlinked hand-off: {path.name}")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        validate_schema(record)
+        if path.name != record["handoff_id"] + ".json":
+            raise ValueError(f"Hand-off filename does not match its identity: {path.name}")
+        if record["consumer"] != args.consumer or record["handoff_type"] != args.handoff_type:
+            continue
+        if record["status"] == "proposed":
+            eligible = True
+        elif record["status"] == "accepted":
+            lease_expiry = record.get("lease_expires_at")
+            if lease_expiry:
+                eligible = dt.datetime.fromisoformat(lease_expiry.replace("Z", "+00:00")) <= now
+            else:
+                last_update = record.get("updated_at", record["created_at"])
+                updated = dt.datetime.fromisoformat(last_update.replace("Z", "+00:00"))
+                eligible = updated + dt.timedelta(minutes=60) <= now
+        else:
+            eligible = False
+        if not eligible:
+            continue
+        created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
+        expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+        if expires <= created:
+            raise ValueError(f"Hand-off expiry must follow creation: {record['handoff_id']}")
+        if expires <= now:
+            continue
+        candidates.append((record["created_at"], record["attempt"], record["handoff_id"], record, path))
+    if not candidates:
+        print(json.dumps({"valid": True, "has_work": False, "reason": "queue_empty_or_leased"}))
+        return
+    _, _, _, record, path = min(candidates, key=lambda item: item[:3])
+    if getattr(args, "expected_producer", None) and record["producer"] != args.expected_producer:
+        raise ValueError("Hand-off producer does not match this consumer's trusted stage")
+    payload = safe_file(state_dir, record["payload_ref"])
+    if digest(payload) != record["payload_sha256"]:
+        raise ValueError(f"Payload digest mismatch: {record['payload_ref']}")
+    if args.expected_payload_ref and record["payload_ref"] != args.expected_payload_ref:
+        raise ValueError("Hand-off payload reference does not match this consumer's expected input")
+    available = set(evidence_ids(state_dir))
+    missing = set(record["evidence_ids"]) - available
+    if missing:
+        raise ValueError("Hand-off references missing evidence: " + ", ".join(sorted(missing)))
+    if record["authority_ceiling"] not in ("L0_observe", "L1_analyse", "L2_propose"):
+        raise ValueError("Unsupported authority ceiling")
+    if record["approval_required"]:
+        raise ValueError("This stage cannot consume an approval-gated hand-off automatically")
+    if args.lease_seconds < 60 or args.lease_seconds > 3600:
+        raise ValueError("lease_seconds must be between 60 and 3600")
+    generation = int(record.get("lease_generation", 0)) + 1
+    if generation > 3:
+        record["status"] = "failed"
+        record["failure_code"] = "timeout"
+        record["updated_at"] = timestamp(now)
+        write_handoff_record(path, record)
+        print(json.dumps({"valid": True, "has_work": False, "reason": "lease_attempt_limit_reached",
+                          "handoff_id": record["handoff_id"], "lease_generation": 3}))
+        return
+    record["status"] = "accepted"
+    record["lease_owner"] = args.lease_owner
+    record["lease_expires_at"] = timestamp(now + dt.timedelta(seconds=args.lease_seconds))
+    record["lease_generation"] = generation
+    record["updated_at"] = timestamp(now)
+    validate_schema(record)
+    write_handoff_record(path, record)
+    print(json.dumps({
+        "valid": True, "has_work": True, "handoff_id": record["handoff_id"],
+        "producer": record["producer"], "consumer": record["consumer"],
+        "payload_ref": record["payload_ref"], "payload_sha256": record["payload_sha256"],
+        "source_state_revision": record["source_state_revision"],
+        "evidence_count": len(record["evidence_ids"]), "contract_id": record["contract_id"],
+        "authority_ceiling": record["authority_ceiling"], "handoff_path": str(path),
+        "lease_owner": args.lease_owner, "lease_generation": generation,
+        "lease_expires_at": record["lease_expires_at"],
+    }, sort_keys=True))
+
+
 def queue_stats(args):
     """Report durable queue depth and age without exposing payload contents."""
     state_dir = Path(args.state_dir)
@@ -412,6 +517,16 @@ def transition_handoff(args):
     validate_schema(record)
     if record["status"] != args.expected_status:
         raise ValueError(f"Stale hand-off status: expected {args.expected_status}, found {record['status']}")
+    if record["status"] == "accepted" and args.to_status in ("completed", "failed"):
+        lease_expiry = record.get("lease_expires_at")
+        if not lease_expiry:
+            raise ValueError("Accepted hand-off has no active lease; reclaim it before completing")
+        if record.get("lease_owner") != args.lease_owner:
+            raise ValueError("Lease owner mismatch; stale worker cannot transition this hand-off")
+        if record.get("lease_generation") != args.lease_generation:
+            raise ValueError("Lease generation mismatch; stale worker cannot transition this hand-off")
+        if dt.datetime.fromisoformat(lease_expiry.replace("Z", "+00:00")) <= utc_now():
+            raise ValueError("Lease expired; stale worker cannot transition this hand-off")
     allowed = {
         "proposed": {"accepted", "rejected", "failed", "cancelled", "expired"},
         "accepted": {"completed", "failed", "cancelled", "expired"},
@@ -434,17 +549,7 @@ def transition_handoff(args):
     if args.to_status == "completed":
         updated["completed_at"] = timestamp(now)
     validate_schema(updated)
-    fd, temporary = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(updated, handle, indent=2, sort_keys=True)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    write_handoff_record(path, updated)
     print(json.dumps({"handoff_id": args.handoff_id, "from_status": args.expected_status, "status": args.to_status}))
 
 
@@ -470,6 +575,8 @@ def parser():
     transition.add_argument("--expected-status", required=True, choices=("proposed", "accepted"))
     transition.add_argument("--to-status", required=True, choices=("accepted", "rejected", "failed", "cancelled", "expired", "completed"))
     transition.add_argument("--failure-code", choices=("validation_failed", "source_unavailable", "stale_state", "timeout", "consumer_error", "cancelled", "unknown"))
+    transition.add_argument("--lease-owner")
+    transition.add_argument("--lease-generation", type=int)
     transition.set_defaults(func=transition_handoff)
     validate = commands.add_parser("validate-latest")
     validate.add_argument("--state-dir", required=True)
@@ -488,6 +595,15 @@ def parser():
     next_item.add_argument("--expected-payload-ref")
     next_item.add_argument("--expected-producer")
     next_item.set_defaults(func=validate_next)
+    claim = commands.add_parser("claim-next")
+    claim.add_argument("--state-dir", required=True)
+    claim.add_argument("--consumer", required=True)
+    claim.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
+    claim.add_argument("--expected-payload-ref")
+    claim.add_argument("--expected-producer")
+    claim.add_argument("--lease-owner", required=True)
+    claim.add_argument("--lease-seconds", type=int, default=3600)
+    claim.set_defaults(func=claim_next)
     return root
 
 
