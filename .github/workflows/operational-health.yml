@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: operational-health-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   operational-health:
