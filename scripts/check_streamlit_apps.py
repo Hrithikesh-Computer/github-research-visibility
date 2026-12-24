@@ -11,7 +11,7 @@ import json
 import re
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -28,7 +28,6 @@ class App:
     name: str
     url: str
     expected_heading: str
-    kind: str = "streamlit"
     offline_option: str | None = None
 
 
@@ -37,7 +36,6 @@ APPS = (
         "Portfolio website",
         "https://my-portfolio-a9ec7.web.app/",
         "Build AI systems you can inspect, control and trust.",
-        kind="static",
     ),
     App(
         "Possibility Explorer",
@@ -214,7 +212,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "radio", name=re.compile(re.escape(app.offline_option), re.IGNORECASE)
                 )
                 if offline_radio.count() > 0 and offline_radio.first.is_visible():
-                    offline_radio.first.check(timeout=10_000)
+                    offline_radio.first.click(timeout=10_000)
                     page.wait_for_timeout(1_000)
 
             if has_application_login_gate(page):
