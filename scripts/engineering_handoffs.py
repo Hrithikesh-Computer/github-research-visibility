@@ -205,7 +205,8 @@ def validate_latest(args):
         raise ValueError(f"Latest matching hand-off expired: {record['handoff_id']}")
     if record["status"] not in ("proposed", "accepted", "completed"):
         raise ValueError(f"Latest matching hand-off is not consumable: {record['status']}")
-    if args.expected_producer and record["producer"] != args.expected_producer:
+    expected_producer = getattr(args, "expected_producer", None)
+    if expected_producer and record["producer"] != expected_producer:
         raise ValueError("Hand-off producer does not match this consumer's trusted stage")
     payload = safe_file(state_dir, record["payload_ref"])
     if digest(payload) != record["payload_sha256"]:
