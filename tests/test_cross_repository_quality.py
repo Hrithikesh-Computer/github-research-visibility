@@ -49,6 +49,25 @@ class CrossRepositoryQualityTests(unittest.TestCase):
         self.assertEqual(urlopen.call_count, 2)
         quality.request_json.cache_clear()
 
+
+    def test_request_json_fails_fast_when_primary_quota_will_not_reset_soon(self):
+        quality.request_json.cache_clear()
+        headers = Message()
+        headers["X-RateLimit-Remaining"] = "0"
+        headers["X-RateLimit-Reset"] = "4600"
+        error = quality.HTTPError(
+            "https://api.github.com/test/quota",
+            403,
+            "forbidden",
+            headers,
+            io.BytesIO(b'{"message":"API rate limit exceeded for installation"}'),
+        )
+        with patch.object(quality, "urlopen", side_effect=error), patch.object(quality.time, "time", return_value=1000), patch.object(quality.time, "sleep") as sleep:
+            with self.assertRaisesRegex(ValueError, "GITHUB_REPOSITORY_READ_TOKEN"):
+                quality.request_json("https://api.github.com/test/quota")
+        sleep.assert_not_called()
+        quality.request_json.cache_clear()
+
     def test_request_json_reports_permission_403_without_retrying(self):
         quality.request_json.cache_clear()
         headers = Message()
