@@ -59,6 +59,14 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
             handoffs.validate_latest(Namespace(**args))
         return json.loads(output.getvalue())
 
+
+    def test_schema_validation_error_names_v2_contract(self):
+        with self.assertRaisesRegex(ValueError, "engineering_handoff.v2 invalid"):
+            handoffs.validate_schema({
+                "contract_id": "engineering_handoff.v2",
+                "schema_version": 99,
+            })
+
     def test_create_and_validate_handoff_with_payload_integrity(self):
         created = self.create()
         self.assertTrue(created["created"])
