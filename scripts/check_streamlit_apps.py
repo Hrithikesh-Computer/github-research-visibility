@@ -80,17 +80,23 @@ def has_application_login_gate(page: Page) -> bool:
     """Detect app-level password/OIDC gates that can render the app's title."""
     body_text = page.locator("body").inner_text(timeout=5_000).lower()
     password_input = page.locator('input[type="password"]').count() > 0
-    gate_copy = any(
+    missing_credentials = any(
+        marker in body_text
+        for marker in (
+            "this app is locked",
+            "configure app_access_password",
+            "groq live mode is locked",
+        )
+    )
+    interactive_gate = any(
         marker in body_text
         for marker in (
             "private access",
-            "this app is locked",
-            "configure app_access_password",
             "access password",
             "sign in to continue",
         )
     )
-    return password_input and gate_copy
+    return missing_credentials or (password_input and interactive_gate)
 
 
 def wait_for_app(page: Page, app: App) -> None:
@@ -214,6 +220,13 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 if offline_radio.count() > 0 and offline_radio.first.is_visible():
                     offline_radio.first.click(timeout=10_000)
                     page.wait_for_timeout(1_000)
+                else:
+                    offline_label = page.get_by_text(
+                        app.offline_option, exact=True
+                    )
+                    if offline_label.count() > 0 and offline_label.first.is_visible():
+                        offline_label.first.click(timeout=10_000)
+                        page.wait_for_timeout(1_000)
 
             wait_for_app(page, app)
             if has_application_login_gate(page):
