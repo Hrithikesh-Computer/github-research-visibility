@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/decision_input.schema.json",
+  "title": "DecisionInput",
+  "description": "Human-authored alternatives and evidence-linked ratings for deterministic decision support.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "decision_id", "question", "options"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "decision_id": { "type": "string", "minLength": 1 },
+    "question": { "type": "string", "minLength": 10, "maxLength": 2000 },
+    "options": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["option_id", "name", "summary", "evidence_ids", "scores"],
+        "properties": {
+          "option_id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "evidence_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          },
+          "scores": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["feasibility", "reliability", "evidence_strength", "cost_efficiency", "adaptability", "experimentation_value"],
+            "properties": {
+              "feasibility": { "type": "number", "minimum": 0, "maximum": 5 },
+              "reliability": { "type": "number", "minimum": 0, "maximum": 5 },
+              "evidence_strength": { "type": "number", "minimum": 0, "maximum": 5 },
+              "cost_efficiency": { "type": "number", "minimum": 0, "maximum": 5, "description": "Higher means lower total cost and effort." },
+              "adaptability": { "type": "number", "minimum": 0, "maximum": 5 },
+              "experimentation_value": { "type": "number", "minimum": 0, "maximum": 5 }
+            }
+          },
+          "risk_notes": { "type": "string", "maxLength": 2000 },
+          "tradeoffs": { "type": "array", "items": { "type": "string", "maxLength": 500 } }
+        }
+      }
+    }
+  }
+}
