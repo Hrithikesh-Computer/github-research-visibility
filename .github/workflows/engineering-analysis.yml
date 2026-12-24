@@ -75,7 +75,10 @@ jobs:
           GITHUB_API_TIMEOUT: "30"
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
           ANALYSIS_MAX_EVENTS: "20"
-        run: |\n          set -euo pipefail\n          python scripts/analyze_engineering_changes.py --state-dir ingestion-state/data/ingestion --max-events 20\n          test -f ingestion-state/data/ingestion/engineering_changes.jsonl || : > ingestion-state/data/ingestion/engineering_changes.jsonl
+        run: |
+          set -euo pipefail
+          python scripts/analyze_engineering_changes.py --state-dir ingestion-state/data/ingestion --max-events 20
+          test -f ingestion-state/data/ingestion/engineering_changes.jsonl || : > ingestion-state/data/ingestion/engineering_changes.jsonl
           python scripts/engineering_handoffs.py create \
             --state-dir ingestion-state/data/ingestion \
             --handoff-type analysis \
@@ -158,7 +161,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends age
           identity="$RUNNER_TEMP/state-artifact-identity.txt"
-          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          printf '%s
+' "$AGE_IDENTITY" > "$identity"
           chmod 600 "$identity"
           age --decrypt --identity "$identity" --output "$RUNNER_TEMP/analysis-transfer.tar.gz" encrypted-transfer/analysis-transfer.tar.gz.age
           if tar -tzf "$RUNNER_TEMP/analysis-transfer.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
