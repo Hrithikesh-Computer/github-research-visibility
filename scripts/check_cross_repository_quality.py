@@ -12,6 +12,8 @@ import os
 import posixpath
 import re
 import sys
+import time
+from functools import lru_cache
 from pathlib import PurePosixPath
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
@@ -28,15 +30,46 @@ BADGE_WORKFLOW = re.compile(r"/actions/workflows/([^/?#]+\.ya?ml)/badge\.svg")
 SKIP_WORDS = {"and", "for", "the", "with", "through", "from", "into", "systems", "research"}
 
 
+@lru_cache(maxsize=512)
 def request_json(url: str):
+    """Fetch and cache GitHub API GETs; retry only explicit transient rate limits."""
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         **({"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}),
     }
     request = Request(url, headers=headers)
-    with urlopen(request, timeout=20) as response:
-        return json.loads(response.read().decode("utf-8"))
+    for attempt in range(4):
+        try:
+            with urlopen(request, timeout=20) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            lowered = detail.casefold()
+            remaining = exc.headers.get("X-RateLimit-Remaining")
+            transient_limit = exc.code == 429 or (
+                exc.code == 403
+                and (
+                    remaining == "0"
+                    or "rate limit" in lowered
+                    or "secondary rate limit" in lowered
+                    or "abuse detection" in lowered
+                )
+            )
+            if transient_limit and attempt < 3:
+                reset = exc.headers.get("X-RateLimit-Reset")
+                delay = min(2 ** (attempt + 1), 12)
+                if remaining == "0" and reset:
+                    try:
+                        delay = min(max(int(reset) - int(time.time()), 1), 20)
+                    except ValueError:
+                        pass
+                time.sleep(delay)
+                continue
+            summary = " ".join(detail.split())[:400] or exc.reason
+            raise ValueError(
+                f"GitHub API HTTP {exc.code} for {url}: {summary}"
+            ) from exc
 
 
 def request_text(url: str) -> str:
