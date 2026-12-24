@@ -34,8 +34,27 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends age
+          age_version="v1.4.0"
+          age_archive="age-${age_version}-linux-amd64.tar.gz"
+          age_url="https://github.com/FiloSottile/age/releases/download/${age_version}/${age_archive}"
+          age_sha256="63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
+          install_dir="$RUNNER_TEMP/age-install"
+          mkdir -p "$install_dir"
+          curl --fail --location --retry 3 --output "$install_dir/$age_archive" "$age_url"
+          echo "$age_sha256  $install_dir/$age_archive" | sha256sum --check --status
+          tar -xzf "$install_dir/$age_archive" -C "$install_dir"
+          test -x "$install_dir/age/age"
+          test -x "$install_dir/age/age-plugin-pq"
+          sudo install -m 0755 "$install_dir/age/age" /usr/local/bin/age
+          sudo install -m 0755 "$install_dir/age/age-keygen" /usr/local/bin/age-keygen
+          sudo install -m 0755 "$install_dir/age/age-plugin-pq" /usr/local/bin/age-plugin-pq
+          age --version
+          command -v age-plugin-pq
+          printf 'backup-encryption-smoke-test\n' > "$install_dir/smoke-test.txt"
+          age --encrypt --recipient "$AGE_RECIPIENT" \
+            --output "$install_dir/smoke-test.txt.age" "$install_dir/smoke-test.txt"
+          test -s "$install_dir/smoke-test.txt.age"
+          rm -rf "$install_dir"
           staging="$RUNNER_TEMP/operational-health"
           mkdir -p "$staging"
           if [ -d data/ingestion/operations ]; then
