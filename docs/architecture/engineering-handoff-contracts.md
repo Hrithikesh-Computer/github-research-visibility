@@ -22,7 +22,7 @@ A consumer must treat the payload as untrusted data and independently validate i
 
 ## Compatibility and activation
 
-The hand-off contract remains `proposed` until its producer and consumer stages, validation tests, and private-state persistence path are merged together. Pre-activation schema tightening is permitted because no v1 hand-offs are yet in service. Once activated, v1 is immutable except for compatible optional additions; a breaking change requires a new contract identifier/version. Unknown identifiers or versions must fail closed.
+PR #96 introduces the contract as `proposed`. This integration activates it only together with its producer and consumer stages, validation tests, and private-state persistence path. Pre-activation schema tightening is permitted because no v1 hand-offs are yet in service. Once activated, v1 is immutable except for compatible optional additions; a breaking change requires a new contract identifier/version. Unknown identifiers or versions must fail closed.
 
 ## Stage integration
 
