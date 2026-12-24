@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/engineering_handoff.schema.json",
+  "title": "EngineeringHandoff",
+  "description": "Versioned, persisted hand-off between scheduled or manually invoked engineering-intelligence stages. This contract carries proposals and references; it does not grant execution authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_id",
+    "handoff_id",
+    "correlation_id",
+    "idempotency_key",
+    "handoff_type",
+    "producer",
+    "consumer",
+    "created_at",
+    "status",
+    "authority_ceiling",
+    "approval_required",
+    "evidence_ids",
+    "payload_ref"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "contract_id": {
+      "const": "engineering_handoff.v1"
+    },
+    "handoff_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "handoff_type": {
+      "enum": [
+        "discovery",
+        "evidence",
+        "analysis",
+        "knowledge",
+        "experiment_proposal",
+        "decision_proposal",
+        "execution_request"
+      ]
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "consumer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "accepted",
+        "rejected",
+        "expired",
+        "cancelled",
+        "completed",
+        "failed"
+      ]
+    },
+    "authority_ceiling": {
+      "enum": [
+        "L0_observe",
+        "L1_analyse",
+        "L2_propose"
+      ]
+    },
+    "approval_required": {
+      "const": true
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "payload_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payload_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "policy_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}
