@@ -54,6 +54,7 @@ class DecisionEvaluatorTests(unittest.TestCase):
         self.assertEqual(result["selections"]["lowest_cost"], "cheap")
         self.assertEqual(result["selections"]["most_adaptable"], "adaptive")
         self.assertEqual(result["selections"]["most_experimental"], "experiment")
+        self.assertEqual(result["ranking"][0]["evidence_ids"], ["evidence-balanced"])
 
     def test_result_is_proposal_only_and_human_owned(self):
         result = evaluator.evaluate(self.payload, "2026-12-24T00:00:00Z")
