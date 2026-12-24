@@ -28,20 +28,35 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           INGESTION_STATE_DIR: data/ingestion
         run: python scripts/collect_operational_metrics.py
-      - name: Back up available ingestion state
-        if: hashFiles('data/ingestion/**') != ''
+      - name: Package and encrypt operational artifacts
+        env:
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
-          python scripts/backup_ingestion_state.py create \
-            --source data/ingestion \
-            --output operational-state-backup.tar.gz
-          python scripts/backup_ingestion_state.py verify \
-            --archive operational-state-backup.tar.gz
-      - name: Upload private operational artifacts
+          set -euo pipefail
+          test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age
+          staging="$RUNNER_TEMP/operational-health"
+          mkdir -p "$staging"
+          if [ -d data/ingestion/operations ]; then
+            cp -a data/ingestion/operations "$staging/"
+          fi
+          if [ -d data/ingestion ]; then
+            python scripts/backup_ingestion_state.py create \
+              --source data/ingestion \
+              --output "$staging/operational-state-backup.tar.gz"
+            python scripts/backup_ingestion_state.py verify \
+              --archive "$staging/operational-state-backup.tar.gz"
+          fi
+          tar -czf operational-health.tar.gz -C "$staging" .
+          age --encrypt --recipient "$AGE_RECIPIENT" \
+            --output operational-health.tar.gz.age operational-health.tar.gz
+          rm -f operational-health.tar.gz
+          rm -rf "$staging"
+      - name: Upload encrypted operational artifacts only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: operational-health-${{ github.run_id }}
-          path: |
-            data/ingestion/operations/
-            operational-state-backup.tar.gz
-          if-no-files-found: warn
+          name: encrypted-operational-health-${{ github.run_id }}
+          path: operational-health.tar.gz.age
+          if-no-files-found: error
           retention-days: 14
