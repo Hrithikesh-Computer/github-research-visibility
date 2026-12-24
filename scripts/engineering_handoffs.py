@@ -24,7 +24,7 @@ SHA_RE = re.compile(r"^[a-fA-F0-9]{40,64}$")
 
 
 def utc_now():
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    return dt.datetime.now(dt.timezone.utc)
 
 
 def timestamp(value):
@@ -232,7 +232,7 @@ def validate_latest(args):
             candidates.append((record["created_at"], record, path))
     if not candidates:
         raise ValueError(f"No {args.handoff_type} hand-off found for consumer {args.consumer}")
-    _, record, path = max(candidates, key=lambda item: (item[0], item[1]["handoff_id"]))
+    _, record, path = max(candidates, key=lambda item: (item[0], item[1]["attempt"], item[1]["handoff_id"]))
     now = utc_now()
     created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
     expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
