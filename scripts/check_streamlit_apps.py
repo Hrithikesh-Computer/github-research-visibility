@@ -215,6 +215,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     offline_radio.first.click(timeout=10_000)
                     page.wait_for_timeout(1_000)
 
+            wait_for_app(page, app)
             if has_application_login_gate(page):
                 views = capture_responsive_views(page, app)
                 print(
@@ -229,7 +230,6 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "responsive": views,
                 }
 
-            wait_for_app(page, app)
             views = capture_responsive_views(page, app)
             overflows = {
                 key: value["horizontal_overflow_px"]
