@@ -28,6 +28,8 @@ jobs:
         env:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
           STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
+          AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           test -n "$STATE_REPOSITORY" || { echo "::error::Set repository variable STATE_REPOSITORY."; exit 1; }
           test -n "$STATE_READ_TOKEN" || { echo "::error::Set the read-only STATE_REPOSITORY_READ_TOKEN secret."; exit 1; }
