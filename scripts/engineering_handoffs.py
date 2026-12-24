@@ -303,7 +303,7 @@ def validate_next(args):
     if directory.is_symlink():
         raise ValueError("handoff directory must not be a symlink")
     if not directory.exists():
-        print(json.dumps({"valid": True, "has_work": False, "reason": "queue_empty"}))
+        print(json.dumps({"valid": True, "has_work": False, "state_changed": False, "reason": "queue_empty"}))
         return
 
     candidates = []
@@ -413,7 +413,7 @@ def claim_next(args):
             continue
         candidates.append((record["created_at"], record["attempt"], record["handoff_id"], record, path))
     if not candidates:
-        print(json.dumps({"valid": True, "has_work": False, "reason": "queue_empty_or_leased"}))
+        print(json.dumps({"valid": True, "has_work": False, "state_changed": False, "reason": "queue_empty_or_leased"}))
         return
     _, _, _, record, path = min(candidates, key=lambda item: item[:3])
     if getattr(args, "expected_producer", None) and record["producer"] != args.expected_producer:
@@ -441,7 +441,7 @@ def claim_next(args):
         record["failure_code"] = "timeout"
         record["updated_at"] = timestamp(now)
         write_handoff_record(path, record)
-        print(json.dumps({"valid": True, "has_work": False, "reason": "lease_attempt_limit_reached",
+        print(json.dumps({"valid": True, "has_work": False, "state_changed": True, "reason": "lease_attempt_limit_reached",
                           "handoff_id": record["handoff_id"], "lease_generation": 3}))
         return
     record["status"] = "accepted"
@@ -452,7 +452,7 @@ def claim_next(args):
     validate_schema(record)
     write_handoff_record(path, record)
     print(json.dumps({
-        "valid": True, "has_work": True, "handoff_id": record["handoff_id"],
+        "valid": True, "has_work": True, "state_changed": True, "handoff_id": record["handoff_id"],
         "producer": record["producer"], "consumer": record["consumer"],
         "payload_ref": record["payload_ref"], "payload_sha256": record["payload_sha256"],
         "source_state_revision": record["source_state_revision"],
