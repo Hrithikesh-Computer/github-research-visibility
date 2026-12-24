@@ -1,1 +1,153 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Engineering Intelligence Workspace</title><link rel="stylesheet" href="styles.css"></head><body><header><b>EI · Engineering Intelligence</b><span id="build">Loading snapshot…</span></header><aside><nav><button data-page="overview">overview</button><button data-page="repositories">repositories</button><button data-page="research">research</button><button data-page="content">content</button><button data-page="media">media</button><button data-page="approvals">approvals</button><button data-page="activity">activity</button></nav><small>Read-only snapshot · Approvals happen in GitHub Actions</small></aside><main><section id="warning" class="warning" hidden></section><section id="overview" class="page active"><h1>Engineering overview</h1><p>Evidence-led view of your engineering work, research and review queue.</p><div id="kpis" class="kpis"></div><div class="cols"><article><h2>Recent changes</h2><div id="recent"></div></article><article><h2>Research topics</h2><div id="topics-mini"></div></article></div><article><h2>Pipeline snapshot</h2><div id="pipeline" class="kpis"></div></article><article><h2>Latest ingestion run</h2><div id="ingestion-health"></div></article><article><h2>Data integrity</h2><div id="integrity-health"></div></article><article><h2>Operations timeline</h2><div class="filters"><select id="operations-filter"><option value="all">All operations</option><option value="ingestion">Ingestion</option><option value="integrity">Integrity</option><option value="recovery">Recovery</option><option value="approval">Approvals</option></select></div><div id="operations-summary" class="kpis"></div><div id="operations-timeline"></div></article></section><section id="repositories" class="page"><h1>Projects & repositories</h1><input id="repo-search" placeholder="Filter repositories"><div id="projects" class="cards"></div><article><h2>Selected project changes</h2><div id="project-changes"></div></article></section><section id="research" class="page"><h1>Research graph</h1><p>Rule-based topic matches are candidates, not author-confirmed conclusions.</p><div class="cols"><article><h2>Topics</h2><div id="topic-list"></div></article><article><h2>Open questions</h2><div id="questions"></div></article><article><h2>Decision candidates</h2><div id="decisions"></div></article><article><h2>Recurring patterns</h2><div id="patterns"></div></article></div></section><section id="content" class="page"><h1>Written content</h1><input id="content-search" placeholder="Search drafts"><select id="content-filter"><option value="all">All formats</option><option value="technical_note">Technical note</option><option value="dev_article">DEV / Hashnode</option><option value="linkedin_post">LinkedIn</option><option value="x_thread">X thread</option></select><div class="content-layout"><div><h2 class="subheading">Draft library</h2><div id="content-list"></div></div><article class="content-workspace"><div class="content-heading"><div><h2 id="preview-title">Select a draft</h2><p id="preview-meta"></p><div id="content-status" class="content-status">Choose a draft to preview and export.</div></div></div><div class="export-actions"><button id="copy-content" disabled>Copy text</button><button id="download-md" disabled>Download Markdown</button><button id="download-html" disabled>Download shareable HTML</button><button id="print-content" disabled>Print / Save PDF</button></div><div id="preview" class="markdown-preview"><p class="muted">Your selected draft will appear here in a clean reading layout.</p></div><div id="claims"></div></article></div></section><section id="media" class="page"><h1>Audio & video</h1><p>Media approval is separate from written-content approval.</p><div id="media-list" class="cards"></div></section><section id="approvals" class="page"><h1>Approval queue</h1><p>Copy the exact asset ID and revision, then review it through the authenticated workflow. This dashboard cannot approve or publish.</p><a id="workflow" target="_blank" rel="noreferrer">Open GitHub approval workflow ↗</a><select id="approval-filter"><option value="pending">Pending review</option><option value="all">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="revoked">Revoked</option></select><div id="approval-list"></div></section><section id="activity" class="page"><h1>Activity & evidence</h1><input id="activity-search" placeholder="Search repository or source text"><select id="activity-kind"><option value="all">Changes and events</option><option value="changes">Engineering changes</option><option value="events">GitHub events</option></select><div id="activity-list"></div><article><h2>Evidence register</h2><div id="evidence-list"></div></article></section></main><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A read-only engineering intelligence workspace for source-linked project evidence, research signals, review drafts, and operational history.">
+  <title>Engineering Intelligence Workspace</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <b>Engineering Intelligence</b>
+    <span id="build">Loading public snapshot…</span>
+  </header>
+
+  <aside aria-label="Workspace navigation">
+    <nav>
+      <button data-page="overview">Overview</button>
+      <button data-page="repositories">Projects</button>
+      <button data-page="research">Research</button>
+      <button data-page="content">Content drafts</button>
+      <button data-page="media">Audio &amp; video</button>
+      <button data-page="approvals">Approvals</button>
+      <button data-page="activity">Activity &amp; evidence</button>
+    </nav>
+    <small>Read-only snapshot · Review and publishing actions stay in GitHub Actions.</small>
+  </aside>
+
+  <main>
+    <section id="warning" class="warning" hidden></section>
+
+    <section id="overview" class="page active">
+      <h1>Engineering overview</h1>
+      <p class="page-intro">A source-linked snapshot of project activity, research signals, content drafts, and operational checks. Use it to understand what changed and what needs review.</p>
+      <div id="kpis" class="kpis"></div>
+      <div class="cols">
+        <article><h2>Recent engineering changes</h2><div id="recent"></div></article>
+        <article><h2>Research topics</h2><div id="topics-mini"></div></article>
+      </div>
+      <article><h2>Pipeline snapshot</h2><div id="pipeline" class="kpis"></div></article>
+      <article><h2>Latest ingestion run</h2><div id="ingestion-health"></div></article>
+      <article><h2>Data integrity</h2><div id="integrity-health"></div></article>
+      <article>
+        <h2>Operations timeline</h2>
+        <p class="muted">Inspect ingestion, integrity, recovery, and approval events recorded in this snapshot.</p>
+        <div class="filters">
+          <select id="operations-filter">
+            <option value="all">All operations</option>
+            <option value="ingestion">Ingestion</option>
+            <option value="integrity">Integrity</option>
+            <option value="recovery">Recovery</option>
+            <option value="approval">Approvals</option>
+          </select>
+        </div>
+        <div id="operations-summary" class="kpis"></div>
+        <div id="operations-timeline"></div>
+      </article>
+    </section>
+
+    <section id="repositories" class="page">
+      <h1>Projects and repositories</h1>
+      <p class="page-intro">Browse curated projects, search by name or topic, and inspect the repository changes and evidence observed for a selected project.</p>
+      <label class="field-label" for="repo-search">Find a project</label>
+      <input id="repo-search" placeholder="Search by project, repository, or description">
+      <div id="projects" class="cards"></div>
+      <article><h2>Selected project changes</h2><div id="project-changes"></div></article>
+    </section>
+
+    <section id="research" class="page">
+      <h1>Research graph</h1>
+      <p class="page-intro">Explore rule-matched topics, open questions, decision candidates, and recurring patterns. These are working signals that need human interpretation—not confirmed research conclusions.</p>
+      <div class="cols">
+        <article><h2>Topics</h2><div id="topic-list"></div></article>
+        <article><h2>Open questions</h2><div id="questions"></div></article>
+        <article><h2>Decision candidates</h2><div id="decisions"></div></article>
+        <article><h2>Recurring patterns</h2><div id="patterns"></div></article>
+      </div>
+    </section>
+
+    <section id="content" class="page">
+      <h1>Written content</h1>
+      <p class="page-intro">Review technical notes and channel-specific drafts. Check the source claims and evidence ledger before adapting or sharing anything externally.</p>
+      <label class="field-label" for="content-search">Search drafts</label>
+      <input id="content-search" placeholder="Search by title or draft text">
+      <label class="field-label" for="content-filter">Format</label>
+      <select id="content-filter">
+        <option value="all">All formats</option>
+        <option value="technical_note">Technical note</option>
+        <option value="dev_article">DEV / Hashnode</option>
+        <option value="linkedin_post">LinkedIn</option>
+        <option value="x_thread">X thread</option>
+      </select>
+      <div class="content-layout">
+        <div><h2 class="subheading">Draft library</h2><div id="content-list"></div></div>
+        <article class="content-workspace">
+          <div class="content-heading">
+            <div>
+              <h2 id="preview-title">Select a draft</h2>
+              <p id="preview-meta"></p>
+              <div id="content-status" class="content-status">Choose a draft to preview and export.</div>
+            </div>
+          </div>
+          <div class="export-actions">
+            <button id="copy-content" disabled>Copy text</button>
+            <button id="download-md" disabled>Download Markdown</button>
+            <button id="download-html" disabled>Download shareable HTML</button>
+            <button id="print-content" disabled>Print / Save PDF</button>
+          </div>
+          <div id="preview" class="markdown-preview"><p class="muted">The selected draft appears here in a reading layout.</p></div>
+          <div id="claims"></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="media" class="page">
+      <h1>Audio and video</h1>
+      <p class="page-intro">Media has its own review state. An approved written draft does not automatically approve its narration, visuals, or final media asset.</p>
+      <div id="media-list" class="cards"></div>
+    </section>
+
+    <section id="approvals" class="page">
+      <h1>Approval queue</h1>
+      <p class="page-intro">This page is a read-only review aid. Approval is bound to an exact asset revision and must be recorded through the authenticated workflow.</p>
+      <a id="workflow" target="_blank" rel="noreferrer">Open GitHub approval workflow ↗</a>
+      <label class="field-label" for="approval-filter">Show</label>
+      <select id="approval-filter">
+        <option value="pending">Pending review</option>
+        <option value="all">All states</option>
+        <option value="approved">Approved</option>
+        <option value="rejected">Rejected</option>
+        <option value="revoked">Revoked</option>
+      </select>
+      <div id="approval-list"></div>
+    </section>
+
+    <section id="activity" class="page">
+      <h1>Activity and evidence</h1>
+      <p class="page-intro">Trace observed changes to their source records. A collected event is evidence of repository activity, not proof that a technical claim is correct.</p>
+      <label class="field-label" for="activity-search">Search activity</label>
+      <input id="activity-search" placeholder="Search repository or source text">
+      <label class="field-label" for="activity-kind">Record type</label>
+      <select id="activity-kind">
+        <option value="all">Changes and events</option>
+        <option value="changes">Engineering changes</option>
+        <option value="events">GitHub events</option>
+      </select>
+      <div id="activity-list"></div>
+      <article><h2>Evidence register</h2><div id="evidence-list"></div></article>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
