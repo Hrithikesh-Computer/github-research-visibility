@@ -114,14 +114,42 @@ def create_handoff(args):
     now = utc_now()
     payload_sha = digest(payload)
     refs = evidence_ids(state_dir) if args.include_all_evidence else []
+    attempt = args.attempt
+    retry_of = args.retry_of
+    if attempt < 1:
+        raise ValueError("attempt must be at least 1")
+    if attempt == 1 and retry_of:
+        raise ValueError("retry_of is only valid when attempt is greater than 1")
+    if attempt > 1 and not retry_of:
+        raise ValueError("attempts after the first require retry_of")
+    if retry_of:
+        if "/" in retry_of or "\\" in retry_of or retry_of in (".", ".."):
+            raise ValueError("retry_of must be a hand-off identifier")
+        previous_path = state_dir / HANDOFF_DIR / (retry_of + ".json")
+        if previous_path.is_symlink() or not previous_path.is_file():
+            raise ValueError("retry_of does not identify a persisted hand-off")
+        previous = json.loads(previous_path.read_text(encoding="utf-8"))
+        validate_schema(previous)
+        if previous["status"] != "failed":
+            raise ValueError("only a failed hand-off can be retried")
+        if previous["attempt"] + 1 != attempt:
+            raise ValueError("retry attempt must increment the previous attempt by one")
+        if any(previous[field] != value for field, value in (
+            ("handoff_type", args.handoff_type),
+            ("producer", args.producer),
+            ("consumer", args.consumer),
+        )):
+            raise ValueError("retry must preserve hand-off type, producer and consumer")
     seed = "|".join((
         "engineering_handoff.v1", args.handoff_type, args.producer,
         args.consumer, args.correlation_id, source_revision, payload_sha,
+        str(attempt), retry_of or "",
     ))
     idempotency_key = hashlib.sha256(seed.encode("utf-8")).hexdigest()
     record = {
         "schema_version": 1,
         "contract_id": "engineering_handoff.v1",
+        "attempt": attempt,
         "handoff_id": "handoff-" + idempotency_key[:32],
         "correlation_id": args.correlation_id,
         "idempotency_key": idempotency_key,
@@ -140,6 +168,8 @@ def create_handoff(args):
         "policy_ref": "governance_pending_gdi_validation",
         "notes": "Data hand-off only; consumer must validate provenance and enforce its own policy.",
     }
+    if retry_of:
+        record["retry_of"] = retry_of
     validate_schema(record)
     operations_dir = state_dir / "operations"
     target_dir = operations_dir / "handoffs"
@@ -236,6 +266,55 @@ def validate_latest(args):
     }, sort_keys=True))
 
 
+def transition_handoff(args):
+    state_dir = Path(args.state_dir)
+    if state_dir.is_symlink():
+        raise ValueError("state directory must not be a symlink")
+    if "/" in args.handoff_id or "\\" in args.handoff_id or args.handoff_id in (".", ".."):
+        raise ValueError("handoff_id must be a hand-off identifier")
+    path = state_dir / HANDOFF_DIR / (args.handoff_id + ".json")
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("handoff_id does not identify a persisted hand-off")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    validate_schema(record)
+    if record["status"] != args.expected_status:
+        raise ValueError(f"Stale hand-off status: expected {args.expected_status}, found {record['status']}")
+    allowed = {
+        "proposed": {"accepted", "rejected", "failed", "cancelled", "expired"},
+        "accepted": {"completed", "failed", "cancelled", "expired"},
+    }
+    if args.to_status not in allowed.get(record["status"], set()):
+        raise ValueError(f"Invalid hand-off transition: {record['status']} -> {args.to_status}")
+    now = utc_now()
+    expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+    if args.to_status == "expired" and expires > now:
+        raise ValueError("cannot mark a hand-off expired before its expiry time")
+    if args.to_status == "failed" and not args.failure_code:
+        raise ValueError("failure_code is required when marking a hand-off failed")
+    if args.to_status != "failed" and args.failure_code:
+        raise ValueError("failure_code is only valid for a failed hand-off")
+    updated = dict(record)
+    updated["status"] = args.to_status
+    updated["updated_at"] = timestamp(now)
+    if args.to_status == "failed":
+        updated["failure_code"] = args.failure_code
+    if args.to_status == "completed":
+        updated["completed_at"] = timestamp(now)
+    validate_schema(updated)
+    fd, temporary = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(updated, handle, indent=2, sort_keys=True)
+            handle.write("\\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    print(json.dumps({"handoff_id": args.handoff_id, "from_status": args.expected_status, "status": args.to_status}))
+
+
 def parser():
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
@@ -248,8 +327,17 @@ def parser():
     create.add_argument("--source-state-revision", required=True)
     create.add_argument("--correlation-id", required=True)
     create.add_argument("--ttl-hours", type=int, default=36)
+    create.add_argument("--attempt", type=int, default=1)
+    create.add_argument("--retry-of")
     create.add_argument("--include-all-evidence", action="store_true")
     create.set_defaults(func=create_handoff)
+    transition = commands.add_parser("transition")
+    transition.add_argument("--state-dir", required=True)
+    transition.add_argument("--handoff-id", required=True)
+    transition.add_argument("--expected-status", required=True, choices=("proposed", "accepted"))
+    transition.add_argument("--to-status", required=True, choices=("accepted", "rejected", "failed", "cancelled", "expired", "completed"))
+    transition.add_argument("--failure-code", choices=("validation_failed", "source_unavailable", "stale_state", "timeout", "consumer_error", "cancelled", "unknown"))
+    transition.set_defaults(func=transition_handoff)
     validate = commands.add_parser("validate-latest")
     validate.add_argument("--state-dir", required=True)
     validate.add_argument("--consumer", required=True)
