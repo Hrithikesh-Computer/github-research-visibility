@@ -67,6 +67,7 @@ jobs:
           --consumer engineering-analysis
           --handoff-type evidence
           --expected-payload-ref events.jsonl
+          --expected-producer github-ingestion
 
       - name: Analyze unprocessed source events
         env:
