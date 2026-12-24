@@ -144,7 +144,7 @@ def capture_failure_diagnostics(
         body_text = page.locator("body").inner_text(timeout=5_000)
     except Exception:
         body_text = ""
-    compact_text = re.sub(r"\\s+", " ", body_text).strip()[:1_200]
+    compact_text = re.sub(r"\s+", " ", body_text).strip()[:1_200]
     screenshot_path = ARTIFACT_DIR / (
         f"{slug(app.name)}-attempt-{attempt}-failure.png"
     )
