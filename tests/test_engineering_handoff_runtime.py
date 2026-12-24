@@ -254,6 +254,27 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         self.assertTrue(claimed["has_work"])
         self.assertEqual(claimed["lease_generation"], 1)
 
+
+    def test_lease_attempt_limit_marks_abandoned_handoff_failed(self):
+        created = self.create()
+        self.claim()
+        path = self.state / "operations" / "handoffs" / (created["handoff_id"] + ".json")
+        record = self.read_handoff(created["handoff_id"])
+        record["lease_generation"] = 3
+        record["lease_expires_at"] = "2000-01-01T00:00:00Z"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        result = self.claim(lease_owner="run-final")
+        self.assertFalse(result["has_work"])
+        self.assertEqual(result["reason"], "lease_attempt_limit_reached")
+        failed = self.read_handoff(created["handoff_id"])
+        self.assertEqual(failed["status"], "failed")
+        self.assertEqual(failed["failure_code"], "timeout")
+
+    def test_claim_rejects_empty_lease_owner(self):
+        self.create()
+        with self.assertRaisesRegex(ValueError, "lease_owner"):
+            self.claim(lease_owner="")
+
     def test_invalid_git_revision_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Git SHA"):
             self.create(source_state_revision="not-a-revision")
