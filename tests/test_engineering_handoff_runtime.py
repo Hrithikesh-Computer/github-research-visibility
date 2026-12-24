@@ -1,0 +1,102 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from argparse import Namespace
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import engineering_handoffs as handoffs
+
+
+class EngineeringHandoffRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.state = Path(self.temp.name)
+        (self.state / "events.jsonl").write_text('{"event_id":"event-1"}\n', encoding="utf-8")
+        (self.state / "engineering_changes.jsonl").write_text('{"id":"change-1"}\n', encoding="utf-8")
+        (self.state / "evidence.jsonl").write_text(
+            '{"id":"evidence-1"}\n{"id":"evidence-2"}\n', encoding="utf-8"
+        )
+        self.revision = "a" * 40
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def create(self, **overrides):
+        args = {
+            "state_dir": str(self.state),
+            "handoff_type": "evidence",
+            "producer": "github-ingestion",
+            "consumer": "engineering-analysis",
+            "payload_ref": "events.jsonl",
+            "source_state_revision": self.revision,
+            "correlation_id": "workflow-run-123",
+            "ttl_hours": 36,
+            "include_all_evidence": False,
+        }
+        args.update(overrides)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            handoffs.create_handoff(Namespace(**args))
+        return json.loads(output.getvalue())
+
+    def validate(self, **overrides):
+        args = {
+            "state_dir": str(self.state),
+            "consumer": "engineering-analysis",
+            "handoff_type": "evidence",
+            "expected_payload_ref": "events.jsonl",
+        }
+        args.update(overrides)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            handoffs.validate_latest(Namespace(**args))
+        return json.loads(output.getvalue())
+
+    def test_create_and_validate_handoff_with_payload_integrity(self):
+        created = self.create()
+        self.assertTrue(created["created"])
+        validated = self.validate()
+        self.assertTrue(validated["valid"])
+        self.assertEqual(validated["handoff_id"], created["handoff_id"])
+        self.assertEqual(validated["source_state_revision"], self.revision)
+        self.assertEqual(validated["evidence_count"], 0)
+
+    def test_create_is_idempotent_for_same_source_and_correlation(self):
+        first = self.create()
+        second = self.create()
+        self.assertTrue(first["created"])
+        self.assertFalse(second["created"])
+        self.assertEqual(first["handoff_id"], second["handoff_id"])
+
+    def test_payload_tampering_is_rejected(self):
+        self.create()
+        (self.state / "events.jsonl").write_text('{"event_id":"tampered"}\n', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            self.validate()
+
+    def test_payload_path_traversal_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "normalized relative path"):
+            self.create(payload_ref="../outside.json")
+
+    def test_evidence_references_are_checked(self):
+        self.create(include_all_evidence=True)
+        (self.state / "evidence.jsonl").write_text('{"id":"evidence-1"}\n', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "missing evidence"):
+            self.validate()
+
+    def test_wrong_consumer_cannot_reuse_handoff(self):
+        self.create()
+        with self.assertRaisesRegex(ValueError, "No evidence hand-off"):
+            self.validate(consumer="unrelated-stage")
+
+    def test_invalid_git_revision_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Git SHA"):
+            self.create(source_state_revision="not-a-revision")
+
+
+if __name__ == "__main__":
+    unittest.main()
