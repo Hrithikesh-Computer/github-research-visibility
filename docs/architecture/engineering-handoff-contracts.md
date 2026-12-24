@@ -9,7 +9,7 @@ The orchestration layer needs a stable way to pass evidence and proposals betwee
 The first contract is `engineering_handoff.v1`, defined in `schemas/engineering_handoff.schema.json`. The registry is `contracts/registry.json`.
 
 Each hand-off carries:
-- stable hand-off, correlation, and idempotency identifiers;
+- stable hand-off, correlation, and idempotency identifiers, plus an attempt number and optional link to the previous failed attempt;
 - producer and consumer stage identifiers;
 - type, timestamps, expiry, and lifecycle status;
 - an authority ceiling limited to observation, analysis, or proposal;
@@ -18,7 +18,7 @@ Each hand-off carries:
 
 ## Authority boundary
 
-A consumer must treat the payload as untrusted data and independently validate its schema, expected producer, provenance, expiry, payload digest, evidence references, and policy. The contract never grants execution authority above L2. `approval_required` is a gate signal for a separately controlled operation; routine evidence and analysis hand-offs may be consumed without human approval. Human approval remains mandatory for experiments, decisions, and exact consequential actions. It does not implement GDI policy or replace a future exact-action approval protocol.
+A consumer must treat the payload as untrusted data and independently validate its schema, expected producer, provenance, expiry, payload digest, evidence references, and policy. Lifecycle transitions use an expected-current-status check. Failed hand-offs are terminal; retries create a new record linked to the failed attempt and must preserve the same source revision, payload digest, and evidence set. Completed records carry a completion timestamp. The contract never grants execution authority above L2. `approval_required` is a gate signal for a separately controlled operation; routine evidence and analysis hand-offs may be consumed without human approval. Human approval remains mandatory for experiments, decisions, and exact consequential actions. It does not implement GDI policy or replace a future exact-action approval protocol.
 
 ## Compatibility
 
