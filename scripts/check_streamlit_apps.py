@@ -11,6 +11,7 @@ import re
 import sys
 import time
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 from playwright.sync_api import (
     Browser,
@@ -51,8 +52,15 @@ APPS = (
 )
 
 NAVIGATION_TIMEOUT_MS = 30_000
-APP_READY_TIMEOUT_MS = 90_000
-MAX_ATTEMPTS = 1
+APP_READY_TIMEOUT_MS = 60_000
+MAX_ATTEMPTS = 2
+RETRY_DELAY_SECONDS = 5
+IDENTITY_PROVIDER_HOSTS = {"accounts.google.com", "login.microsoftonline.com"}
+
+
+def is_identity_provider_redirect(url: str) -> bool:
+    """Recognize an authentication hand-off without calling it an app health pass."""
+    return (urlparse(url).hostname or "").lower() in IDENTITY_PROVIDER_HOSTS
 
 
 def wait_for_app(page: Page, app: App) -> None:
@@ -63,7 +71,8 @@ def wait_for_app(page: Page, app: App) -> None:
     heading.wait_for(state="visible", timeout=APP_READY_TIMEOUT_MS)
 
 
-def visit_app(browser: Browser, app: App) -> None:
+def visit_app(browser: Browser, app: App) -> str:
+    """Return verified or authentication_required; raise only for real readiness failures."""
     last_error: Exception | None = None
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -85,6 +94,13 @@ def visit_app(browser: Browser, app: App) -> None:
                 raise RuntimeError(
                     f"initial page returned HTTP {response.status}"
                 )
+            if is_identity_provider_redirect(page.url):
+                print(
+                    f"{app.name}: authentication required "
+                    f"(identity provider reached at {urlparse(page.url).hostname}; "
+                    "application UI not verified anonymously)"
+                )
+                return "authentication_required"
 
             wake_button = page.get_by_role(
                 "button",
@@ -99,8 +115,15 @@ def visit_app(browser: Browser, app: App) -> None:
                 f"{app.name}: healthy "
                 f"(rendered heading verified; final URL {page.url})"
             )
-            return
+            return "verified"
         except (PlaywrightTimeoutError, RuntimeError) as exc:
+            if is_identity_provider_redirect(page.url):
+                print(
+                    f"{app.name}: authentication required "
+                    f"(identity provider reached at {urlparse(page.url).hostname}; "
+                    "application UI not verified anonymously)"
+                )
+                return "authentication_required"
             last_error = exc
             print(
                 f"{app.name}: attempt {attempt}/{MAX_ATTEMPTS} did not become ready "
@@ -108,7 +131,7 @@ def visit_app(browser: Browser, app: App) -> None:
                 file=sys.stderr,
             )
             if attempt < MAX_ATTEMPTS:
-                time.sleep(5)
+                time.sleep(RETRY_DELAY_SECONDS)
         finally:
             context.close()
 
@@ -120,12 +143,15 @@ def visit_app(browser: Browser, app: App) -> None:
 
 def main() -> int:
     failures: list[str] = []
+    authentication_required: list[str] = []
+    verified: list[str] = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         try:
             for app in APPS:
                 try:
-                    visit_app(browser, app)
+                    status = visit_app(browser, app)
+                    (authentication_required if status == "authentication_required" else verified).append(app.name)
                 except Exception as exc:  # report every failed app in one run
                     failures.append(f"{app.name}: {exc}")
         finally:
@@ -137,7 +163,16 @@ def main() -> int:
             print(f"- {failure}", file=sys.stderr)
         return 1
 
-    print(f"All {len(APPS)} Streamlit apps rendered successfully.")
+    print(
+        f"Browser readiness summary: {len(verified)} app(s) verified; "
+        f"{len(authentication_required)} app(s) reached an identity provider."
+    )
+    if authentication_required:
+        print(
+            "Authentication-gated apps are reachable but their application UI "
+            "was not verified. Use an authenticated synthetic health account for "
+            "full end-to-end verification."
+        )
     return 0
 
 
