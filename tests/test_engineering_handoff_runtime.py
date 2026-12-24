@@ -177,6 +177,83 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid hand-off transition"):
             handoffs.transition_handoff(transition)
 
+
+    def claim(self, lease_owner="run-123", **overrides):
+        args = {
+            "state_dir": str(self.state),
+            "consumer": "engineering-analysis",
+            "handoff_type": "evidence",
+            "expected_payload_ref": "events.jsonl",
+            "expected_producer": "github-ingestion",
+            "lease_owner": lease_owner,
+            "lease_seconds": 3600,
+        }
+        args.update(overrides)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            handoffs.claim_next(Namespace(**args))
+        return json.loads(output.getvalue())
+
+    def read_handoff(self, handoff_id):
+        return json.loads((self.state / "operations" / "handoffs" / (handoff_id + ".json")).read_text(encoding="utf-8"))
+
+    def test_claim_creates_expiring_lease_and_fences_other_worker(self):
+        created = self.create()
+        first = self.claim()
+        self.assertTrue(first["has_work"])
+        self.assertEqual(first["lease_generation"], 1)
+        self.assertEqual(self.read_handoff(created["handoff_id"])["status"], "accepted")
+        blocked = self.claim(lease_owner="run-456")
+        self.assertFalse(blocked["has_work"])
+        self.assertEqual(blocked["reason"], "queue_empty_or_leased")
+
+    def test_expired_lease_is_reclaimed_with_new_generation(self):
+        created = self.create()
+        first = self.claim()
+        path = self.state / "operations" / "handoffs" / (created["handoff_id"] + ".json")
+        record = self.read_handoff(created["handoff_id"])
+        record["lease_expires_at"] = "2000-01-01T00:00:00Z"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        second = self.claim(lease_owner="run-456")
+        self.assertTrue(second["has_work"])
+        self.assertEqual(second["lease_generation"], 2)
+        self.assertEqual(second["lease_owner"], "run-456")
+
+    def test_stale_lease_owner_cannot_complete_reclaimed_work(self):
+        created = self.create()
+        first = self.claim()
+        path = self.state / "operations" / "handoffs" / (created["handoff_id"] + ".json")
+        record = self.read_handoff(created["handoff_id"])
+        record["lease_expires_at"] = "2000-01-01T00:00:00Z"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        second = self.claim(lease_owner="run-456")
+        stale = Namespace(
+            state_dir=str(self.state), handoff_id=created["handoff_id"],
+            expected_status="accepted", to_status="completed", failure_code=None,
+            lease_owner="run-123", lease_generation=first["lease_generation"],
+        )
+        with self.assertRaisesRegex(ValueError, "Lease owner mismatch|Lease generation mismatch"):
+            handoffs.transition_handoff(stale)
+        current = Namespace(
+            state_dir=str(self.state), handoff_id=created["handoff_id"],
+            expected_status="accepted", to_status="completed", failure_code=None,
+            lease_owner="run-456", lease_generation=second["lease_generation"],
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            handoffs.transition_handoff(current)
+        self.assertEqual(self.read_handoff(created["handoff_id"])["status"], "completed")
+
+    def test_expired_legacy_accepted_handoff_is_recoverable(self):
+        created = self.create()
+        path = self.state / "operations" / "handoffs" / (created["handoff_id"] + ".json")
+        record = self.read_handoff(created["handoff_id"])
+        record["status"] = "accepted"
+        record["updated_at"] = "2000-01-01T00:00:00Z"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        claimed = self.claim()
+        self.assertTrue(claimed["has_work"])
+        self.assertEqual(claimed["lease_generation"], 1)
+
     def test_invalid_git_revision_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Git SHA"):
             self.create(source_state_revision="not-a-revision")
