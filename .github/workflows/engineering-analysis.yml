@@ -85,7 +85,7 @@ jobs:
         if: steps.handoff.outputs.has_work == 'true'
         env:
           HANDOFF_ID: ${{ steps.handoff.outputs.handoff_id }}
-          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
+          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.REPOSITORY_READ_TOKEN }}
           GITHUB_API_MAX_ATTEMPTS: "4"
           GITHUB_API_TIMEOUT: "30"
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
