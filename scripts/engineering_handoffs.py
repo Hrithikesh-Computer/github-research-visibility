@@ -53,13 +53,18 @@ def read_jsonl(path):
 
 
 def safe_file(root, relative):
-    root = Path(root).resolve()
+    root_path = Path(root)
+    if root_path.is_symlink():
+        raise ValueError("state directory must not be a symlink")
+    root = root_path.resolve()
     candidate = Path(relative)
     if candidate.is_absolute() or any(part in ("", ".", "..") for part in candidate.parts):
         raise ValueError("payload_ref must be a normalized relative path")
-    path = root / candidate
-    if path.is_symlink():
-        raise ValueError("payload_ref must not resolve to a symlink")
+    path = root
+    for part in candidate.parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError("payload_ref must not traverse a symlink")
     resolved = path.resolve()
     if root not in resolved.parents:
         raise ValueError("payload_ref escapes the state directory")
@@ -136,7 +141,10 @@ def create_handoff(args):
         "notes": "Data hand-off only; consumer must validate provenance and enforce its own policy.",
     }
     validate_schema(record)
-    target_dir = state_dir / HANDOFF_DIR
+    operations_dir = state_dir / "operations"
+    target_dir = operations_dir / "handoffs"
+    if operations_dir.is_symlink() or target_dir.is_symlink():
+        raise ValueError("handoff directories must not be symlinks")
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / (record["handoff_id"] + ".json")
     if target.is_symlink():
@@ -144,8 +152,11 @@ def create_handoff(args):
     if target.exists():
         existing = json.loads(target.read_text(encoding="utf-8"))
         validate_schema(existing)
-        if existing["idempotency_key"] != idempotency_key:
-            raise ValueError("Idempotency collision; refusing to overwrite hand-off")
+        identity_fields = ("handoff_id", "idempotency_key", "producer", "consumer",
+                           "handoff_type", "payload_ref", "payload_sha256",
+                           "source_state_revision", "evidence_ids")
+        if any(existing.get(field) != record.get(field) for field in identity_fields):
+            raise ValueError("Existing idempotency record differs; refusing to overwrite hand-off")
         print(json.dumps({"created": False, "handoff_id": existing["handoff_id"], "path": str(target)}))
         return
     fd, temporary = tempfile.mkstemp(prefix=target.name + ".", dir=str(target_dir))
@@ -165,6 +176,8 @@ def create_handoff(args):
 def validate_latest(args):
     state_dir = Path(args.state_dir)
     directory = state_dir / HANDOFF_DIR
+    if directory.is_symlink():
+        raise ValueError("handoff directory must not be a symlink")
     if not directory.exists():
         raise ValueError("No persisted hand-offs are available")
     candidates = []
@@ -173,13 +186,18 @@ def validate_latest(args):
             raise ValueError(f"Refusing symlinked hand-off: {path.name}")
         record = json.loads(path.read_text(encoding="utf-8"))
         validate_schema(record)
+        if path.name != record["handoff_id"] + ".json":
+            raise ValueError(f"Hand-off filename does not match its identity: {path.name}")
         if record["consumer"] == args.consumer and record["handoff_type"] == args.handoff_type:
             candidates.append((record["created_at"], record, path))
     if not candidates:
         raise ValueError(f"No {args.handoff_type} hand-off found for consumer {args.consumer}")
     _, record, path = max(candidates, key=lambda item: (item[0], item[1]["handoff_id"]))
     now = utc_now()
+    created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
     expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+    if expires <= created:
+        raise ValueError(f"Hand-off expiry must follow creation: {record['handoff_id']}")
     if expires <= now:
         raise ValueError(f"Latest matching hand-off expired: {record['handoff_id']}")
     if record["status"] not in ("proposed", "accepted", "completed"):
