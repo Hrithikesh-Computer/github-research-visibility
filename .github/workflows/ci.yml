@@ -28,6 +28,6 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Compile Python modules
-        run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py scripts/ingest_github_events.py scripts/analyze_engineering_changes.py scripts/build_engineering_knowledge.py scripts/build_living_portfolio.py scripts/generate_evidence_content.py scripts/generate_ai_media.py scripts/manage_approvals.py dashboard/build_dashboard.py
+        run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py scripts/ingest_github_events.py scripts/analyze_engineering_changes.py scripts/build_engineering_knowledge.py scripts/build_living_portfolio.py scripts/generate_evidence_content.py scripts/generate_ai_media.py scripts/manage_approvals.py scripts/engineering_handoffs.py dashboard/build_dashboard.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
