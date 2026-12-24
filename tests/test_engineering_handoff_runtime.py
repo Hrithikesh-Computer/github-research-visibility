@@ -35,6 +35,8 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
             "source_state_revision": self.revision,
             "correlation_id": "workflow-run-123",
             "ttl_hours": 36,
+            "attempt": 1,
+            "retry_of": None,
             "include_all_evidence": False,
         }
         args.update(overrides)
@@ -128,6 +130,44 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         self.create(producer="untrusted-stage")
         with self.assertRaisesRegex(ValueError, "producer"):
             self.validate()
+
+    def test_failed_handoff_can_be_retried_as_a_new_attempt(self):
+        created = self.create()
+        transition = Namespace(
+            state_dir=str(self.state), handoff_id=created["handoff_id"],
+            expected_status="proposed", to_status="failed", failure_code="timeout",
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            handoffs.transition_handoff(transition)
+        record = json.loads(
+            (self.state / "operations" / "handoffs" / (created["handoff_id"] + ".json")).read_text(encoding="utf-8")
+        )
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["failure_code"], "timeout")
+        retry = self.create(correlation_id="workflow-run-124", attempt=2, retry_of=created["handoff_id"])
+        retry_record = json.loads(
+            (self.state / "operations" / "handoffs" / (retry["handoff_id"] + ".json")).read_text(encoding="utf-8")
+        )
+        self.assertEqual(retry_record["attempt"], 2)
+        self.assertEqual(retry_record["retry_of"], created["handoff_id"])
+
+    def test_handoff_lifecycle_requires_expected_status(self):
+        created = self.create()
+        transition = Namespace(
+            state_dir=str(self.state), handoff_id=created["handoff_id"],
+            expected_status="accepted", to_status="completed", failure_code=None,
+        )
+        with self.assertRaisesRegex(ValueError, "Stale hand-off status"):
+            handoffs.transition_handoff(transition)
+
+    def test_completion_requires_acceptance(self):
+        created = self.create()
+        transition = Namespace(
+            state_dir=str(self.state), handoff_id=created["handoff_id"],
+            expected_status="proposed", to_status="completed", failure_code=None,
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid hand-off transition"):
+            handoffs.transition_handoff(transition)
 
     def test_invalid_git_revision_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Git SHA"):
