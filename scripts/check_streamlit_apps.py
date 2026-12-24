@@ -78,7 +78,10 @@ def is_identity_provider_redirect(url: str) -> bool:
 
 def has_application_login_gate(page: Page) -> bool:
     """Detect app-level password/OIDC gates that can render the app's title."""
-    body_text = page.locator("body").inner_text(timeout=5_000).lower()
+    try:
+        body_text = page.locator("body").inner_text(timeout=5_000).lower()
+    except Exception:
+        body_text = ""
     password_input = page.locator('input[type="password"]').count() > 0
     missing_credentials = any(
         marker in body_text
