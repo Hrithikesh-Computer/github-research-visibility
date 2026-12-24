@@ -184,7 +184,7 @@ def create_handoff(args):
         validate_schema(existing)
         identity_fields = ("handoff_id", "idempotency_key", "producer", "consumer",
                            "handoff_type", "payload_ref", "payload_sha256",
-                           "source_state_revision", "evidence_ids")
+                           "source_state_revision", "evidence_ids", "attempt", "retry_of")
         if any(existing.get(field) != record.get(field) for field in identity_fields):
             raise ValueError("Existing idempotency record differs; refusing to overwrite hand-off")
         print(json.dumps({"created": False, "handoff_id": existing["handoff_id"], "path": str(target)}))
