@@ -80,7 +80,7 @@ jobs:
           temp_dir="$(mktemp -d)"
           trap 'rm -rf "$temp_dir"' EXIT
           identity="$temp_dir/identity.txt"
-          printf '%s\\n' "$AGE_IDENTITY" > "$identity"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
           chmod 600 "$identity"
           printf '%s' "age post-quantum round-trip verification" > "$temp_dir/plain.txt"
           age --encrypt --recipient "$AGE_RECIPIENT" --output "$temp_dir/probe.age" "$temp_dir/plain.txt"
