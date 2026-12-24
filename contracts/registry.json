@@ -57,6 +57,20 @@
       "schema_path": "schemas/github_event.schema.json",
       "schema_version": 1,
       "status": "existing"
+    },
+    {
+      "contract_id": "decision_input.v1",
+      "schema_path": "schemas/decision_input.schema.json",
+      "schema_version": 1,
+      "status": "active",
+      "compatibility": "additive-only-within-v1; breaking changes require a new contract_id"
+    },
+    {
+      "contract_id": "decision_evaluation.v1",
+      "schema_path": "schemas/decision_evaluation.schema.json",
+      "schema_version": 1,
+      "status": "active",
+      "compatibility": "additive-only-within-v1; breaking changes require a new contract_id"
     }
   ],
   "rules": [
