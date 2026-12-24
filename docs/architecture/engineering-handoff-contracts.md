@@ -20,9 +20,9 @@ Each hand-off carries:
 
 A consumer must treat the payload as untrusted data and independently validate its schema, expected producer, provenance, expiry, payload digest, evidence references, and policy. Lifecycle transitions use an expected-current-status check. Failed hand-offs are terminal; retries create a new record linked to the failed attempt and must preserve the same source revision, payload digest, and evidence set. Completed records carry a completion timestamp. The contract never grants execution authority above L2. `approval_required` is a gate signal for a separately controlled operation; routine evidence and analysis hand-offs may be consumed without human approval. Human approval remains mandatory for experiments, decisions, and exact consequential actions. It does not implement GDI policy or replace a future exact-action approval protocol.
 
-## Compatibility
+## Compatibility and activation
 
-Existing schema versions are registered without rewriting or migrating their records. Breaking changes require a new contract identifier/version. Unknown identifiers or versions must fail closed.
+The hand-off contract remains `proposed` until its producer and consumer stages, validation tests, and private-state persistence path are merged together. Pre-activation schema tightening is permitted because no v1 hand-offs are yet in service. Once activated, v1 is immutable except for compatible optional additions; a breaking change requires a new contract identifier/version. Unknown identifiers or versions must fail closed.
 
 ## Stage integration
 
