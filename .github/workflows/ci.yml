@@ -31,3 +31,21 @@ jobs:
         run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py scripts/ingest_github_events.py scripts/analyze_engineering_changes.py scripts/build_engineering_knowledge.py scripts/build_living_portfolio.py scripts/generate_evidence_content.py scripts/generate_ai_media.py scripts/manage_approvals.py scripts/engineering_handoffs.py dashboard/build_dashboard.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+
+  validate-windows-bootstrap:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Parse PowerShell encryption bootstrap without executing it
+        shell: pwsh
+        run: |
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "scripts/configure_private_state_encryption.ps1"
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
