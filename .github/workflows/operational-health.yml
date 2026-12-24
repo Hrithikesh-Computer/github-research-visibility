@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/operational-health.yml"
       - "scripts/check_streamlit_apps.py"
+      - "scripts/check_streamlit_apps.py"
   workflow_dispatch:
   schedule:
     - cron: "23 4 * * *"
@@ -17,7 +18,7 @@ permissions:
 
 concurrency:
   group: operational-health-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   operational-health:
