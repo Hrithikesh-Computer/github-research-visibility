@@ -58,21 +58,26 @@ def request_json(url: str):
             )
             if primary_limit:
                 reset = exc.headers.get("X-RateLimit-Reset")
-                if reset:
-                    try:
-                        wait_seconds = max(int(reset) - int(time.time()), 0)
-                    except ValueError:
-                        wait_seconds = 60
-                    if wait_seconds > 15:
-                        raise ValueError(
-                            "GitHub primary API rate limit is exhausted; "
-                            "configure GITHUB_REPOSITORY_READ_TOKEN with read-only "
-                            "access to the declared public repositories. "
-                            f"Rate limit reset is in approximately {wait_seconds}s."
-                        ) from exc
-                    if wait_seconds:
-                        time.sleep(wait_seconds)
-                        continue
+                if not reset:
+                    raise ValueError(
+                        "GitHub primary API rate limit is exhausted; "
+                        "configure GITHUB_REPOSITORY_READ_TOKEN with read-only "
+                        "access to the declared public repositories."
+                    ) from exc
+                try:
+                    wait_seconds = max(int(reset) - int(time.time()), 0)
+                except ValueError:
+                    wait_seconds = 60
+                if wait_seconds > 15:
+                    raise ValueError(
+                        "GitHub primary API rate limit is exhausted; "
+                        "configure GITHUB_REPOSITORY_READ_TOKEN with read-only "
+                        "access to the declared public repositories. "
+                        f"Rate limit reset is in approximately {wait_seconds}s."
+                    ) from exc
+                if wait_seconds:
+                    time.sleep(wait_seconds)
+                continue
             if secondary_limit and attempt < 3:
                 time.sleep(min(2 ** (attempt + 1), 12))
                 continue
