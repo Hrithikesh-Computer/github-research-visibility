@@ -49,6 +49,7 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
             "consumer": "engineering-analysis",
             "handoff_type": "evidence",
             "expected_payload_ref": "events.jsonl",
+            "expected_producer": "github-ingestion",
         }
         args.update(overrides)
         output = io.StringIO()
@@ -122,6 +123,11 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
             self.skipTest(f"Symlink creation unavailable: {exc}")
         with self.assertRaisesRegex(ValueError, "symlink"):
             self.create(payload_ref="linked-events.jsonl")
+
+    def test_untrusted_producer_is_rejected(self):
+        self.create(producer="untrusted-stage")
+        with self.assertRaisesRegex(ValueError, "producer"):
+            self.validate()
 
     def test_invalid_git_revision_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Git SHA"):
