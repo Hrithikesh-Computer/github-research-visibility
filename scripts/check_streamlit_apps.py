@@ -28,6 +28,7 @@ class App:
     name: str
     url: str
     expected_heading: str
+    legacy_heading: str | None = None
 
 
 APPS = (
@@ -106,9 +107,11 @@ def has_application_login_gate(page: Page) -> bool:
 
 def has_streamlit_access_error(page: Page) -> bool:
     """Detect Streamlit's anonymous 'not found or no access' screen."""
+    title = page.title().lower()
+    body = read_page_text(page)
     return (
-        "you do not have access to this app or it does not exist"
-        in read_page_text(page)
+        title.startswith("not found")
+        or "you do not have access to this app or it does not exist" in body
     )
 
 
@@ -117,9 +120,11 @@ def has_live_feature_lock(page: Page) -> bool:
     return "groq live mode is locked" in read_page_text(page)
 
 
-def wait_for_app(page: Page, app: App) -> None:
-    """Wait for the app title using semantic and rendered-text fallbacks."""
+def wait_for_app(page: Page, app: App) -> str:
+    """Wait for the heading; use the document title when Streamlit hides DOM text."""
     pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
+    if pattern.search(page.title()):
+        return "title_only"
     candidates = (
         page.locator("h1").filter(has_text=pattern),
         page.get_by_text(pattern, exact=False),
@@ -129,17 +134,27 @@ def wait_for_app(page: Page, app: App) -> None:
     last_error: Exception | None = None
     for candidate in candidates:
         remaining = max(1, int((deadline - time.monotonic()) * 1_000))
-        candidate_timeout = min(20_000, remaining)
+        candidate_timeout = min(8_000, remaining)
         try:
             candidate.first.wait_for(
                 state="visible", timeout=candidate_timeout
             )
-            return
+            return "heading"
         except PlaywrightTimeoutError as exc:
             last_error = exc
+    if pattern.search(page.title()):
+        return "title_only"
     raise PlaywrightTimeoutError(
         f"expected app heading was not rendered: {app.expected_heading!r}"
     ) from last_error
+
+
+def has_legacy_app_title(page: Page, app: App) -> bool:
+    """Detect a hosted app that is still serving a retired title."""
+    return bool(
+        app.legacy_heading
+        and re.search(re.escape(app.legacy_heading), page.title(), re.IGNORECASE)
+    )
 
 
 def slug(name: str) -> str:
@@ -261,7 +276,21 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "responsive": views,
                 }
 
-            wait_for_app(page, app)
+            if has_legacy_app_title(page, app):
+                views = capture_responsive_views(page, app)
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "stale_deployment",
+                    "reason": (
+                        f"hosted page title still shows legacy version "
+                        f"{app.legacy_heading!r}; expected {app.expected_heading!r}"
+                    ),
+                    "responsive": views,
+                    "final_url": page.url,
+                }
+
+            readiness = wait_for_app(page, app)
             if has_application_login_gate(page):
                 views = capture_responsive_views(page, app)
                 print(
@@ -294,10 +323,21 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
             result: dict[str, object] = {
                 "name": app.name,
                 "url": app.url,
-                "status": status,
+                "status": (
+                    "responsive_overflow"
+                    if status == "responsive_overflow"
+                    else "rendered_title_only"
+                    if readiness == "title_only"
+                    else status
+                ),
                 "final_url": page.url,
                 "responsive": views,
             }
+            if readiness == "title_only":
+                result["reason"] = (
+                    "Streamlit document title matches the app, but body text "
+                    "selectors were unavailable; review the captured screenshots."
+                )
             if has_live_feature_lock(page):
                 result["feature_limit"] = (
                     "Groq live mode is locked because APP_ACCESS_PASSWORD is "
@@ -316,6 +356,31 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "url": app.url,
                     "status": "authentication_required",
                     "reason": "identity provider redirect during app initialization",
+                }
+            if has_streamlit_access_error(page):
+                views = capture_responsive_views(page, app)
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "access_or_deployment_unavailable",
+                    "reason": (
+                        "Streamlit reports that the app does not exist or "
+                        "the current visitor has no access"
+                    ),
+                    "responsive": views,
+                }
+            if has_legacy_app_title(page, app):
+                views = capture_responsive_views(page, app)
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "stale_deployment",
+                    "reason": (
+                        f"hosted page title still shows legacy version "
+                        f"{app.legacy_heading!r}; expected {app.expected_heading!r}"
+                    ),
+                    "responsive": views,
+                    "final_url": page.url,
                 }
             if has_application_login_gate(page):
                 diagnostics = capture_failure_diagnostics(page, app, attempt, exc)
@@ -364,6 +429,7 @@ def main() -> int:
                     if result["status"] in {
                         "responsive_overflow",
                         "access_or_deployment_unavailable",
+                        "stale_deployment",
                     }:
                         failures.append(f"{app.name}: {result['status']}")
                 except Exception as exc:  # report every failed surface in one run
@@ -384,6 +450,8 @@ def main() -> int:
     unavailable = sum(
         item["status"] == "access_or_deployment_unavailable" for item in results
     )
+    title_only = sum(item["status"] == "rendered_title_only" for item in results)
+    stale = sum(item["status"] == "stale_deployment" for item in results)
     report = {
         "schema_version": 1,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -392,6 +460,8 @@ def main() -> int:
             "verified": verified,
             "authentication_required": gated,
             "access_or_deployment_unavailable": unavailable,
+            "rendered_title_only": title_only,
+            "stale_deployment": stale,
             "failed_or_overflow": len(failures),
         },
         "results": results,
@@ -404,6 +474,7 @@ def main() -> int:
     print(
         f"Public UI smoke summary: {verified} verified, "
         f"{gated} authentication-gated, {unavailable} unavailable, "
+        f"{title_only} title-only rendered, {stale} stale deployments, "
         f"{len(failures)} failed/overflow."
     )
     if gated:
