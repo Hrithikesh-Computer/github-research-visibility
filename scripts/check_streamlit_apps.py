@@ -22,6 +22,8 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
+from ui_health import classify_page_heading
+
 
 @dataclass(frozen=True)
 class App:
@@ -121,14 +123,12 @@ def has_live_feature_lock(page: Page) -> bool:
 
 
 def wait_for_app(page: Page, app: App) -> str:
-    """Wait for the heading; use the document title when Streamlit hides DOM text."""
+    """Wait for visible app copy before falling back to the document title."""
     pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
-    if pattern.search(page.title()):
-        return "title_only"
     candidates = (
         page.locator("h1").filter(has_text=pattern),
-        page.get_by_text(pattern, exact=False),
         page.get_by_role("heading", name=pattern),
+        page.get_by_text(pattern, exact=False),
     )
     deadline = time.monotonic() + APP_READY_TIMEOUT_MS / 1_000
     last_error: Exception | None = None
@@ -142,8 +142,14 @@ def wait_for_app(page: Page, app: App) -> str:
             return "heading"
         except PlaywrightTimeoutError as exc:
             last_error = exc
-    if pattern.search(page.title()):
-        return "title_only"
+
+    readiness = classify_page_heading(
+        app.expected_heading,
+        page.title(),
+        read_page_text(page),
+    )
+    if readiness is not None:
+        return readiness
     raise PlaywrightTimeoutError(
         f"expected app heading was not rendered: {app.expected_heading!r}"
     ) from last_error
