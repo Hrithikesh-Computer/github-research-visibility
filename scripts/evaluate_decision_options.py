@@ -35,16 +35,41 @@ def validate(value, validator, label):
         raise ValueError(f"{label} invalid at {location}: {first.message}")
 
 
+def load_evidence_ids(path):
+    """Read unique evidence IDs from the private/public evidence JSONL supplied by the operator."""
+    known = set()
+    with Path(path).open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"evidence JSONL is malformed at line {line_number}") from exc
+            evidence_id = record.get("id") if isinstance(record, dict) else None
+            if not isinstance(evidence_id, str) or not evidence_id:
+                raise ValueError(f"evidence JSONL line {line_number} has no non-empty string id")
+            if evidence_id in known:
+                raise ValueError(f"evidence JSONL contains duplicate id: {evidence_id}")
+            known.add(evidence_id)
+    return known
+
+
 def overall_score(scores):
     return sum(WEIGHTS[key] * scores[key] for key in WEIGHTS)
 
 
-def evaluate(payload, evaluated_at=None):
+def evaluate(payload, evaluated_at=None, known_evidence_ids=None):
     validate(payload, load_schema("decision_input.schema.json"), "decision input")
     options = payload["options"]
     ids = [option["option_id"] for option in options]
     if len(ids) != len(set(ids)):
         raise ValueError("option_id values must be unique")
+    if known_evidence_ids is not None:
+        referenced = {evidence_id for option in options for evidence_id in option["evidence_ids"]}
+        missing = referenced - set(known_evidence_ids)
+        if missing:
+            raise ValueError("decision input references unknown evidence IDs: " + ", ".join(sorted(missing)))
 
     rows = []
     for option in options:
@@ -138,6 +163,7 @@ def evaluate(payload, evaluated_at=None):
         "authority_ceiling": "L2_propose",
         "status": "proposal_only",
         "caveats": [
+            ("All evidence IDs were found in the supplied evidence JSONL; existence does not establish source quality or claim correctness." if known_evidence_ids is not None else "Evidence IDs are carried through but not checked against an evidence ledger; pass --evidence-jsonl to validate references."),
             "Ratings are supplied by a human or an evidence appraisal process; the evaluator does not verify the underlying evidence.",
             "Scores are comparative decision support, not probabilities, guarantees, or objective truth.",
             "The five selections may identify the same option; category overlap is intentional.",
@@ -153,9 +179,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, help="Path to a decision input JSON file.")
     parser.add_argument("--output", help="Optional output JSON path; defaults to stdout.")
+    parser.add_argument("--evidence-jsonl", help="Optional evidence JSONL file used to validate every referenced evidence ID.")
     args = parser.parse_args()
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
-    result = evaluate(payload)
+    known_evidence_ids = load_evidence_ids(args.evidence_jsonl) if args.evidence_jsonl else None
+    result = evaluate(payload, known_evidence_ids=known_evidence_ids)
     rendered = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.output:
         Path(args.output).write_text(rendered, encoding="utf-8")
