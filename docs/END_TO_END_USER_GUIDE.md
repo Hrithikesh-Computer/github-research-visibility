@@ -37,7 +37,7 @@ In the **application repository** → Settings → Secrets and variables → Act
 | `TTS_AI_API_KEY` | Secret | Optional TTS.ai credential; anonymous provider use may be available subject to provider limits and terms |
 | `OPENAI_API_KEY` | Secret | Optional fallback only; the current media config selects TTS.ai Piper |
 
-Never put token values in source files, issues, generated public content, or chat. Do not use the state write token for the publishing workflow; publishing uses the read-only token.
+Never put token values in source files, issues, generated public content, or chat. Follow [Public Repository Read Token Setup](PUBLIC_REPOSITORY_READ_TOKEN_SETUP.md) to create the least-privilege token required by the cross-repository quality gate. Do not use the state write token for the publishing workflow; publishing uses the read-only token.
 
 The repository's private-ingestion configuration is disabled. The configured source repositories are public; do not enable private source ingestion without implementing and reviewing an authenticated allowlist and permission-boundary tests.
 
