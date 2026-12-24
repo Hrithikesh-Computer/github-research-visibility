@@ -3,11 +3,18 @@
   "registry_version": 1,
   "contracts": [
     {
+      "contract_id": "engineering_handoff.v2",
+      "schema_path": "schemas/engineering_handoff_v2.schema.json",
+      "schema_version": 2,
+      "status": "active",
+      "compatibility": "additive-only-within-v2; breaking changes require a new contract_id"
+    },
+    {
       "contract_id": "engineering_handoff.v1",
       "schema_path": "schemas/engineering_handoff.schema.json",
       "schema_version": 1,
       "status": "active",
-      "compatibility": "additive-only-within-v1; breaking changes require a new contract_id"
+      "compatibility": "immutable; breaking changes require a new contract_id"
     },
     {
       "contract_id": "engineering_change.v2",
