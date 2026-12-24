@@ -12,6 +12,8 @@ import os
 import posixpath
 import re
 import sys
+import time
+from functools import lru_cache
 from pathlib import PurePosixPath
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
@@ -28,15 +30,61 @@ BADGE_WORKFLOW = re.compile(r"/actions/workflows/([^/?#]+\.ya?ml)/badge\.svg")
 SKIP_WORDS = {"and", "for", "the", "with", "through", "from", "into", "systems", "research"}
 
 
+@lru_cache(maxsize=512)
 def request_json(url: str):
+    """Fetch and cache GitHub API GETs; retry only explicit transient rate limits."""
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         **({"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}),
     }
     request = Request(url, headers=headers)
-    with urlopen(request, timeout=20) as response:
-        return json.loads(response.read().decode("utf-8"))
+    for attempt in range(4):
+        try:
+            with urlopen(request, timeout=20) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            lowered = detail.casefold()
+            remaining = exc.headers.get("X-RateLimit-Remaining")
+            primary_limit = exc.code == 403 and (
+                remaining == "0" or "api rate limit exceeded" in lowered
+            ) and "secondary rate limit" not in lowered
+            secondary_limit = (
+                exc.code == 429
+                or (exc.code == 403 and (
+                    "secondary rate limit" in lowered or "abuse detection" in lowered
+                ))
+            )
+            if primary_limit:
+                reset = exc.headers.get("X-RateLimit-Reset")
+                if not reset:
+                    raise ValueError(
+                        "GitHub primary API rate limit is exhausted; "
+                        "configure GITHUB_REPOSITORY_READ_TOKEN with read-only "
+                        "access to the declared public repositories."
+                    ) from exc
+                try:
+                    wait_seconds = max(int(reset) - int(time.time()), 0)
+                except ValueError:
+                    wait_seconds = 60
+                if wait_seconds > 15:
+                    raise ValueError(
+                        "GitHub primary API rate limit is exhausted; "
+                        "configure GITHUB_REPOSITORY_READ_TOKEN with read-only "
+                        "access to the declared public repositories. "
+                        f"Rate limit reset is in approximately {wait_seconds}s."
+                    ) from exc
+                if wait_seconds:
+                    time.sleep(wait_seconds)
+                continue
+            if secondary_limit and attempt < 3:
+                time.sleep(min(2 ** (attempt + 1), 12))
+                continue
+            summary = " ".join(detail.split())[:400] or exc.reason
+            raise ValueError(
+                f"GitHub API HTTP {exc.code} for {url}: {summary}"
+            ) from exc
 
 
 def request_text(url: str) -> str:
