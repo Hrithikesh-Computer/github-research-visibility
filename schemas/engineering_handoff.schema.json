@@ -86,7 +86,8 @@
       ]
     },
     "approval_required": {
-      "const": true
+      "type": "boolean",
+      "description": "True only when the hand-off proposes an operation that requires a separate human approval; routine evidence and analysis data may be consumed without approval."
     },
     "evidence_ids": {
       "type": "array",
