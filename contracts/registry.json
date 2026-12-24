@@ -62,14 +62,14 @@
       "contract_id": "decision_input.v1",
       "schema_path": "schemas/decision_input.schema.json",
       "schema_version": 1,
-      "status": "active",
+      "status": "proposed",
       "compatibility": "additive-only-within-v1; breaking changes require a new contract_id"
     },
     {
       "contract_id": "decision_evaluation.v1",
       "schema_path": "schemas/decision_evaluation.schema.json",
       "schema_version": 1,
-      "status": "active",
+      "status": "proposed",
       "compatibility": "additive-only-within-v1; breaking changes require a new contract_id"
     }
   ],
