@@ -18,7 +18,7 @@ Each hand-off carries:
 
 ## Authority boundary
 
-A consumer must treat the payload as untrusted data and independently validate its schema, provenance, expiry, and policy. The contract requires approval and cannot express execution authority above L2. It does not implement GDI policy or replace a future exact-action approval protocol.
+A consumer must treat the payload as untrusted data and independently validate its schema, provenance, expiry, and policy. The contract never grants execution authority above L2. `approval_required` is a gate signal for a separately controlled operation; routine evidence and analysis hand-offs may be consumed without human approval. Human approval remains mandatory for experiments, decisions, and exact consequential actions. It does not implement GDI policy or replace a future exact-action approval protocol.
 
 ## Compatibility
 
