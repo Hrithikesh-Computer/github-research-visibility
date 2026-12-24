@@ -54,13 +54,30 @@ class DurableHandoffQueueTests(unittest.TestCase):
             handoffs.validate_next(args)
         return json.loads(output.getvalue())
 
-    def transition(self, handoff_id, expected, target):
+    def claim(self):
+        args = Namespace(
+            state_dir=str(self.state),
+            consumer="engineering-analysis",
+            handoff_type="evidence",
+            expected_payload_ref="events.jsonl",
+            expected_producer="github-ingestion",
+            lease_owner="test-run",
+            lease_seconds=3600,
+        )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            handoffs.claim_next(args)
+        return json.loads(output.getvalue())
+
+    def transition(self, handoff_id, expected, target, lease=None):
         args = Namespace(
             state_dir=str(self.state),
             handoff_id=handoff_id,
             expected_status=expected,
             to_status=target,
             failure_code=None,
+            lease_owner=lease["lease_owner"] if lease else None,
+            lease_generation=lease["lease_generation"] if lease else None,
         )
         with contextlib.redirect_stdout(io.StringIO()):
             handoffs.transition_handoff(args)
@@ -71,8 +88,8 @@ class DurableHandoffQueueTests(unittest.TestCase):
         selected = self.next_item()
         self.assertTrue(selected["has_work"])
         self.assertEqual(selected["handoff_id"], first)
-        self.transition(first, "proposed", "accepted")
-        self.transition(first, "accepted", "completed")
+        lease = self.claim()
+        self.transition(first, "accepted", "completed", lease=lease)
         selected = self.next_item()
         self.assertTrue(selected["has_work"])
         self.assertEqual(selected["handoff_id"], second)
@@ -80,8 +97,8 @@ class DurableHandoffQueueTests(unittest.TestCase):
     def test_queue_stats_reports_pending_and_terminal_records(self):
         pending = self.create("run-pending")
         completed = self.create("run-completed")
-        self.transition(completed, "proposed", "accepted")
-        self.transition(completed, "accepted", "completed")
+        lease = self.claim()
+        self.transition(completed, "accepted", "completed", lease=lease)
         args = Namespace(state_dir=str(self.state))
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
