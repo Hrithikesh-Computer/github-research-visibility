@@ -129,6 +129,7 @@ jobs:
             --producer github-ingestion \
             --consumer engineering-analysis \
             --payload-ref events.jsonl \
+            --snapshot-payload \
             --source-state-revision "$(git -C state-checkout rev-parse HEAD)" \
             --correlation-id "$GITHUB_RUN_ID" \
             --ttl-hours 36
