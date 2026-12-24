@@ -110,13 +110,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload generated dashboard for review
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: integration-dashboard-preview
-          path: dashboard-site/
-          if-no-files-found: error
-          retention-days: 7
+      - name: Keep dashboard preview on the ephemeral runner
+        run: |
+          set -euo pipefail
+          test -s dashboard-site/index.html
+          test -s dashboard-site/data.json
+          echo "Dashboard preview generated successfully and retained only on the ephemeral runner."
+          echo "Private-state-derived dashboard files are not uploaded as workflow artifacts."
 
   persist-integration-snapshot:
     needs: generate-integration-snapshot
