@@ -107,13 +107,31 @@ jobs:
           token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
           persist-credentials: true
 
+      - name: Check durable receipt for this workflow run
+        id: receipt
+        working-directory: ingestion-state
+        env:
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid workflow run ID."; exit 1; }
+          receipt="data/ingestion/operations/persistence_receipts/$WORKFLOW_RUN_ID.json"
+          if [ -f "$receipt" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "This workflow run already has a durable persistence receipt."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download encrypted analysis state
+        if: steps.receipt.outputs.skip != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: encrypted-engineering-analysis-state
           path: encrypted-transfer
 
       - name: Decrypt and validate analysis state
+        if: steps.receipt.outputs.skip != 'true'
         env:
           AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
@@ -142,6 +160,7 @@ jobs:
           tar --no-same-owner --no-same-permissions -xzf analysis-transfer/analysis-state.tar.gz -C analysis-state
 
       - name: Verify state revision and persist analysis snapshot
+        if: steps.receipt.outputs.skip != 'true'
         working-directory: ingestion-state
         run: |
           set -euo pipefail
@@ -149,12 +168,12 @@ jobs:
           actual="$(git rev-parse HEAD)"
           test "$expected" = "$actual" || { echo "::error::Private state changed during analysis. Refusing stale write; rerun from current state."; exit 1; }
           rsync -a --delete ../analysis-state/ data/ingestion/
+          receipt="data/ingestion/operations/persistence_receipts/$GITHUB_RUN_ID.json"
+          test ! -e "$receipt" || { echo "::error::Persistence receipt appeared during this run; refusing duplicate write."; exit 1; }
+          mkdir -p "$(dirname "$receipt")"
+          jq -n --arg run_id "$GITHUB_RUN_ID" --arg source_revision "$expected" --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg workflow "$GITHUB_WORKFLOW" '{schema_version:1,workflow_run_id:$run_id,source_state_revision:$source_revision,created_at:$created_at,workflow:$workflow}' > "$receipt"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/ingestion/
-          if git diff --cached --quiet; then
-            echo "No new analysis records to persist."
-          else
-            git commit -m "Persist evidence and engineering change analysis"
-            git push origin HEAD:main
-          fi
+          git commit -m "Persist analysis state and workflow receipt"
+          git push origin HEAD:main
