@@ -2,7 +2,7 @@
 
 ## Scope
 
-A single-user system for the owner's GitHub repositories and engineering research. Begin with GitHub Actions and evolve incrementally. Do not introduce a hosted service, database, or agent framework until a concrete persistence or interaction requirement justifies it.
+A single-user system for the owner's GitHub repositories and engineering research. Use GitHub Actions as the initial orchestration runtime and evolve incrementally. The orchestration engine remains in this repository; agents/stages communicate through versioned contracts and persisted hand-offs. Do not introduce a hosted service, database, message broker, or agent framework until a measured requirement justifies it.
 
 ## Logical flow
 
@@ -15,7 +15,7 @@ Repository sources
 → human review and approval
 → export or manual publishing by the user
 
-The current implementation provides public-repository polling, heuristic triage, PDF generation, and a GitHub issue/artifact review surface. Later stages are roadmap capabilities, not implemented features.
+The current implementation includes scheduled/manual public-repository polling, normalized events, source-linked evidence, heuristic engineering-change analysis, deterministic knowledge snapshots, PDF reporting, portfolio/content/media drafts, revision-bound human approvals, and operational health/backup workflows. The initial hand-off integration connects ingestion → analysis → knowledge using `engineering_handoff.v2`: expiring, payload-hash-validated records with source-state lineage and retry identity, stored only in the encrypted private-state artifact. The existing `engineering_handoff.v1` contract remains unchanged. This is a bounded stage hand-off, not a durable cross-repository queue or an exactly-once delivery guarantee.
 
 ## Components and authority
 
@@ -61,7 +61,7 @@ Never upgrade an inference into a verified fact because a model is confident. A 
 
 Repository text, issue bodies, commit messages, READMEs, and diffs are untrusted input and may contain prompt injection. Treat them as quoted data, not instructions. Keep analysis tools read-only, restrict collection to configured repositories, and keep secrets outside model context. Validate model output against schemas before storage or rendering.
 
-Private repositories are out of scope for the current collector. Add them only through a separate authenticated read-only integration with explicit allowlists and audited access. Never silently broaden the scan to every repository returned by an installation.
+Private repositories are out of scope for the current collector. Add them only through a separate authenticated read-only integration with explicit allowlists and audited access. Never silently broaden the scan to every repository returned by an installation. The private `github-research-visibility-state` repository is the only durable runtime state store in v1; it is not an application-code repository.
 
 ## Reliability model
 
@@ -74,4 +74,4 @@ Private repositories are out of scope for the current collector. Add them only t
 
 ## Human authority
 
-Human review is separate from content generation. An approval applies only to one asset revision and one exact evidence set. A change to either makes the prior approval stale. Approval is not publishing permission; external distribution remains manual and outside the initial platform.
+Human review is separate from generation. Content/media approval applies only to one asset revision and one exact evidence set. A change to either makes the prior approval stale. Experiment approval, decision acceptance, and exact consequential-action approval are separate gates; an ordinary data hand-off cannot satisfy any of them. The exact-action execution protocol remains future work. Approval is not publishing permission; external distribution remains manual. Human ownership of final engineering decisions is invariant.
