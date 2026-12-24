@@ -28,6 +28,10 @@ A consumer must treat the payload as untrusted data and independently validate i
 
 The scheduled ingestion stage emits an evidence hand-off for engineering analysis. Analysis validates the hand-off, verifies the payload digest and evidence lineage, then emits an analysis hand-off for knowledge generation. Knowledge generation validates that hand-off before consuming the engineering-change snapshot. Hand-offs are persisted under the private state repository's `data/ingestion/operations/handoffs/` path and travel only inside the encrypted state artifact. A hand-off is tied to the source-state Git revision and payload digest; correlation and idempotency identifiers make retries of the same workflow run stable.
 
-## Current limitation
+## Durable FIFO consumption
 
-This does not implement a central state writer, durable delivery queue, cross-repository dispatch, or exactly-once processing. GitHub Actions concurrency is not treated as a durable queue. The GDI enforcement integration remains pending authoritative governance material.
+The private hand-off directory also acts as a durable work ledger. Consumers use the FIFO `validate-next` operation to select the oldest unconsumed `proposed` record for their trusted consumer/type pair. Completed and terminal records are skipped. Consumers transition the selected record from `proposed` to `accepted`, perform the stage work, then transition it to `completed`. The transition is persisted in the same private-state snapshot as the stage output.
+
+If a consumer fails before persistence, the durable record remains `proposed` and can be selected by a later scheduled run. Failed records are terminal; retries must create a new linked attempt. This is at-least-once delivery with idempotent identities, not exactly-once processing. See [durable hand-off queue](durable-handoff-queue.md).
+
+The queue reduces dependence on GitHub Actions pending-run retention: a skipped or replaced scheduled invocation does not erase already-persisted work. It does not protect work whose producer never persisted its hand-off, and it does not replace the optimistic base-revision check. The GDI enforcement integration remains pending authoritative governance material.

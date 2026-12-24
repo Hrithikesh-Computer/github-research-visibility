@@ -273,6 +273,128 @@ def validate_latest(args):
     }, sort_keys=True))
 
 
+
+def validate_next(args):
+    """Select the oldest unconsumed hand-off for this consumer.
+
+    Completed, failed, expired and otherwise terminal records are never
+    selected again. The selected record is validated exactly like the
+    validate-latest path before it is returned to the caller.
+    """
+    state_dir = Path(args.state_dir)
+    operations_dir = state_dir / "operations"
+    directory = state_dir / HANDOFF_DIR
+    if state_dir.is_symlink() or operations_dir.is_symlink():
+        raise ValueError("state and operations directories must not be symlinks")
+    if directory.is_symlink():
+        raise ValueError("handoff directory must not be a symlink")
+    if not directory.exists():
+        print(json.dumps({"valid": True, "has_work": False, "reason": "queue_empty"}))
+        return
+
+    candidates = []
+    for path in directory.glob("*.json"):
+        if path.is_symlink():
+            raise ValueError(f"Refusing symlinked hand-off: {path.name}")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        validate_schema(record)
+        if path.name != record["handoff_id"] + ".json":
+            raise ValueError(f"Hand-off filename does not match its identity: {path.name}")
+        if (record["consumer"] == args.consumer
+                and record["handoff_type"] == args.handoff_type
+                and record["status"] == "proposed"):
+            created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
+            expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+            if expires <= created:
+                raise ValueError(f"Hand-off expiry must follow creation: {record['handoff_id']}")
+            if expires <= utc_now():
+                # Expired records are not allowed to block newer work.
+                continue
+            candidates.append((record["created_at"], record["attempt"], record["handoff_id"], record, path))
+
+    if not candidates:
+        print(json.dumps({"valid": True, "has_work": False, "reason": "queue_empty"}))
+        return
+
+    _, _, _, record, path = min(candidates, key=lambda item: item[:3])
+    now = utc_now()
+    created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
+    expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+    if expires <= created:
+        raise ValueError(f"Hand-off expiry must follow creation: {record['handoff_id']}")
+    if expires <= now:
+        raise ValueError(f"Oldest pending hand-off expired: {record['handoff_id']}")
+    expected_producer = getattr(args, "expected_producer", None)
+    if expected_producer and record["producer"] != expected_producer:
+        raise ValueError("Hand-off producer does not match this consumer's trusted stage")
+    payload = safe_file(state_dir, record["payload_ref"])
+    if digest(payload) != record["payload_sha256"]:
+        raise ValueError(f"Payload digest mismatch: {record['payload_ref']}")
+    if args.expected_payload_ref and record["payload_ref"] != args.expected_payload_ref:
+        raise ValueError("Hand-off payload reference does not match this consumer's expected input")
+    available = set(evidence_ids(state_dir))
+    missing = set(record["evidence_ids"]) - available
+    if missing:
+        raise ValueError("Hand-off references missing evidence: " + ", ".join(sorted(missing)))
+    if record["authority_ceiling"] not in ("L0_observe", "L1_analyse", "L2_propose"):
+        raise ValueError("Unsupported authority ceiling")
+    if record["approval_required"]:
+        raise ValueError("This stage cannot consume an approval-gated hand-off automatically")
+    print(json.dumps({
+        "valid": True,
+        "has_work": True,
+        "handoff_id": record["handoff_id"],
+        "producer": record["producer"],
+        "consumer": record["consumer"],
+        "payload_ref": record["payload_ref"],
+        "payload_sha256": record["payload_sha256"],
+        "source_state_revision": record["source_state_revision"],
+        "evidence_count": len(record["evidence_ids"]),
+        "contract_id": record["contract_id"],
+        "authority_ceiling": record["authority_ceiling"],
+        "handoff_path": str(path),
+    }, sort_keys=True))
+
+
+def queue_stats(args):
+    """Report durable queue depth and age without exposing payload contents."""
+    state_dir = Path(args.state_dir)
+    operations_dir = state_dir / "operations"
+    directory = state_dir / HANDOFF_DIR
+    if state_dir.is_symlink() or operations_dir.is_symlink() or directory.is_symlink():
+        raise ValueError("state and handoff directories must not be symlinks")
+    now = utc_now()
+    counts = {}
+    pending_ages = []
+    total = 0
+    if directory.exists():
+        for path in sorted(directory.glob("*.json")):
+            if path.is_symlink():
+                raise ValueError(f"Refusing symlinked hand-off: {path.name}")
+            record = json.loads(path.read_text(encoding="utf-8"))
+            validate_schema(record)
+            if path.name != record["handoff_id"] + ".json":
+                raise ValueError(f"Hand-off filename does not match its identity: {path.name}")
+            total += 1
+            key = f'{record["consumer"]}:{record["handoff_type"]}:{record["status"]}'
+            counts[key] = counts.get(key, 0) + 1
+            if record["status"] == "proposed":
+                expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+                created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
+                if expires <= now:
+                    counts["expired_proposed"] = counts.get("expired_proposed", 0) + 1
+                else:
+                    pending_ages.append(max(0, int((now - created).total_seconds())))
+    result = {
+        "valid": True,
+        "total_records": total,
+        "counts": dict(sorted(counts.items())),
+        "pending_count": len(pending_ages),
+        "oldest_pending_age_seconds": max(pending_ages) if pending_ages else None,
+        "observed_at": timestamp(now),
+    }
+    print(json.dumps(result, sort_keys=True))
+
 def transition_handoff(args):
     state_dir = Path(args.state_dir)
     if state_dir.is_symlink():
@@ -356,6 +478,16 @@ def parser():
     validate.add_argument("--expected-payload-ref")
     validate.add_argument("--expected-producer")
     validate.set_defaults(func=validate_latest)
+    stats = commands.add_parser("queue-stats")
+    stats.add_argument("--state-dir", required=True)
+    stats.set_defaults(func=queue_stats)
+    next_item = commands.add_parser("validate-next")
+    next_item.add_argument("--state-dir", required=True)
+    next_item.add_argument("--consumer", required=True)
+    next_item.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
+    next_item.add_argument("--expected-payload-ref")
+    next_item.add_argument("--expected-producer")
+    next_item.set_defaults(func=validate_next)
     return root
 
 
