@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Check Streamlit Community Cloud apps using a real browser session.
+"""Browser smoke checks and responsive screenshots for public portfolio surfaces.
 
-A plain HTTP GET can return only the static shell and may not boot a sleeping
-Community Cloud app. Playwright executes the frontend, establishes its
-WebSocket session, and checks the app's rendered heading.
+Streamlit applications are checked in Chromium so their frontend and WebSocket
+session are initialized. Access-gated apps are reported separately from verified
+application UIs; a login heading alone never counts as a healthy application.
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlparse
 
 from playwright.sync_api import (
@@ -26,9 +28,15 @@ class App:
     name: str
     url: str
     expected_heading: str
+    offline_option: str | None = None
 
 
 APPS = (
+    App(
+        "Portfolio website",
+        "https://my-portfolio-a9ec7.web.app/",
+        "Build AI systems you can inspect, control and trust.",
+    ),
     App(
         "Possibility Explorer",
         "https://possibility-explorer.streamlit.app/",
@@ -38,16 +46,17 @@ APPS = (
         "LLM Provider Resilience Lab",
         "https://llm-provider-resilience-lab.streamlit.app/",
         "LLM Provider Resilience Lab",
+        offline_option="Offline simulation",
     ),
     App(
-        "Research Intelligence Lab",
+        "Research Intelligence Workspace",
         "https://research-intelligence-lab.streamlit.app/",
-        "Research Intelligence",
+        "Research Intelligence Workspace",
     ),
     App(
-        "Agentic AI Simulator",
+        "Agentic AI Authority Simulator",
         "https://agentic-ai-simulator.streamlit.app/",
-        "Agentic AI Control Centre",
+        "Agentic AI",
     ),
 )
 
@@ -56,11 +65,32 @@ APP_READY_TIMEOUT_MS = 60_000
 MAX_ATTEMPTS = 2
 RETRY_DELAY_SECONDS = 5
 IDENTITY_PROVIDER_HOSTS = {"accounts.google.com", "login.microsoftonline.com"}
+DESKTOP_VIEWPORT = {"width": 1440, "height": 1000}
+MOBILE_VIEWPORT = {"width": 390, "height": 844}
+MAX_DOCUMENT_OVERFLOW_PX = 24
+ARTIFACT_DIR = Path("artifacts/ui-smoke")
 
 
 def is_identity_provider_redirect(url: str) -> bool:
-    """Recognize an authentication hand-off without calling it an app health pass."""
+    """Recognize an identity-provider hand-off without calling it a health pass."""
     return (urlparse(url).hostname or "").lower() in IDENTITY_PROVIDER_HOSTS
+
+
+def has_application_login_gate(page: Page) -> bool:
+    """Detect app-level password/OIDC gates that can render the app's title."""
+    body_text = page.locator("body").inner_text(timeout=5_000).lower()
+    password_input = page.locator('input[type="password"]').count() > 0
+    gate_copy = any(
+        marker in body_text
+        for marker in (
+            "private access",
+            "this app is locked",
+            "configure app_access_password",
+            "access password",
+            "sign in to continue",
+        )
+    )
+    return password_input and gate_copy
 
 
 def wait_for_app(page: Page, app: App) -> None:
@@ -71,13 +101,78 @@ def wait_for_app(page: Page, app: App) -> None:
     heading.wait_for(state="visible", timeout=APP_READY_TIMEOUT_MS)
 
 
-def visit_app(browser: Browser, app: App) -> str:
-    """Return verified or authentication_required; raise only for real readiness failures."""
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def inspect_viewport(page: Page, app: App, viewport: dict[str, int]) -> dict[str, int]:
+    """Capture one viewport and report top-level horizontal overflow."""
+    page.set_viewport_size(viewport)
+    page.wait_for_timeout(800)
+    metrics = page.evaluate(
+        """() => ({
+          viewport_width: window.innerWidth,
+          document_width: document.documentElement.scrollWidth,
+          body_width: document.body.scrollWidth
+        })"""
+    )
+    overflow = max(
+        0,
+        int(metrics["document_width"]) - int(metrics["viewport_width"]),
+        int(metrics["body_width"]) - int(metrics["viewport_width"]),
+    )
+    metrics["horizontal_overflow_px"] = overflow
+    filename = ARTIFACT_DIR / f"{slug(app.name)}-{viewport['width']}px.png"
+    page.screenshot(path=str(filename), full_page=True, animations="disabled")
+    return metrics
+
+
+def capture_responsive_views(page: Page, app: App) -> dict[str, dict[str, int]]:
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    desktop = inspect_viewport(page, app, DESKTOP_VIEWPORT)
+    mobile = inspect_viewport(page, app, MOBILE_VIEWPORT)
+    return {"desktop": desktop, "mobile": mobile}
+
+
+def capture_failure_diagnostics(
+    page: Page, app: App, attempt: int, error: Exception
+) -> dict[str, str]:
+    """Save the failed page state so a timeout can be diagnosed from CI artifacts."""
+    try:
+        body_text = page.locator("body").inner_text(timeout=5_000)
+    except Exception:
+        body_text = ""
+    compact_text = re.sub(r"\s+", " ", body_text).strip()[:1_200]
+    screenshot_path = ARTIFACT_DIR / (
+        f"{slug(app.name)}-attempt-{attempt}-failure.png"
+    )
+    screenshot = ""
+    try:
+        ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+        page.screenshot(
+            path=str(screenshot_path),
+            full_page=True,
+            animations="disabled",
+            timeout=10_000,
+        )
+        screenshot = str(screenshot_path)
+    except Exception:
+        pass
+    return {
+        "error": f"{type(error).__name__}: {error}",
+        "page_title": page.title(),
+        "page_text": compact_text,
+        "screenshot": screenshot,
+    }
+
+
+def visit_app(browser: Browser, app: App) -> dict[str, object]:
+    """Return a structured result; raise only for actual runtime/UI failures."""
     last_error: Exception | None = None
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         context = browser.new_context(
-            viewport={"width": 1440, "height": 1000},
+            viewport=DESKTOP_VIEWPORT,
             user_agent=(
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -91,16 +186,18 @@ def visit_app(browser: Browser, app: App) -> str:
                 timeout=NAVIGATION_TIMEOUT_MS,
             )
             if response is not None and response.status >= 500:
-                raise RuntimeError(
-                    f"initial page returned HTTP {response.status}"
-                )
+                raise RuntimeError(f"initial page returned HTTP {response.status}")
+
             if is_identity_provider_redirect(page.url):
-                print(
-                    f"{app.name}: authentication required "
-                    f"(identity provider reached at {urlparse(page.url).hostname}; "
-                    "application UI not verified anonymously)"
-                )
-                return "authentication_required"
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "authentication_required",
+                    "reason": (
+                        "identity provider redirect; application UI not verified "
+                        "without an authenticated synthetic account"
+                    ),
+                }
 
             wake_button = page.get_by_role(
                 "button",
@@ -110,24 +207,84 @@ def visit_app(browser: Browser, app: App) -> str:
                 print(f"{app.name}: waking sleeping Community Cloud app")
                 wake_button.first.click(timeout=15_000)
 
+            if app.offline_option:
+                offline_radio = page.get_by_role(
+                    "radio", name=re.compile(re.escape(app.offline_option), re.IGNORECASE)
+                )
+                if offline_radio.count() > 0 and offline_radio.first.is_visible():
+                    offline_radio.first.click(timeout=10_000)
+                    page.wait_for_timeout(1_000)
+
             wait_for_app(page, app)
-            print(
-                f"{app.name}: healthy "
-                f"(rendered heading verified; final URL {page.url})"
+            if has_application_login_gate(page):
+                views = capture_responsive_views(page, app)
+                print(
+                    f"{app.name}: application access gate detected; "
+                    "protected UI not verified anonymously"
+                )
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "authentication_required",
+                    "reason": "application-level password or sign-in gate",
+                    "responsive": views,
+                }
+
+            views = capture_responsive_views(page, app)
+            overflows = {
+                key: value["horizontal_overflow_px"]
+                for key, value in views.items()
+            }
+            status = (
+                "verified"
+                if all(value <= MAX_DOCUMENT_OVERFLOW_PX for value in overflows.values())
+                else "responsive_overflow"
             )
-            return "verified"
+            print(
+                f"{app.name}: {status}; "
+                f"desktop overflow={overflows['desktop']}px, "
+                f"mobile overflow={overflows['mobile']}px"
+            )
+            result: dict[str, object] = {
+                "name": app.name,
+                "url": app.url,
+                "status": status,
+                "final_url": page.url,
+                "responsive": views,
+            }
+            if status != "verified":
+                result["reason"] = (
+                    f"document horizontal overflow exceeded "
+                    f"{MAX_DOCUMENT_OVERFLOW_PX}px"
+                )
+            return result
         except (PlaywrightTimeoutError, RuntimeError) as exc:
             if is_identity_provider_redirect(page.url):
-                print(
-                    f"{app.name}: authentication required "
-                    f"(identity provider reached at {urlparse(page.url).hostname}; "
-                    "application UI not verified anonymously)"
-                )
-                return "authentication_required"
-            last_error = exc
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "authentication_required",
+                    "reason": "identity provider redirect during app initialization",
+                }
+            if has_application_login_gate(page):
+                diagnostics = capture_failure_diagnostics(page, app, attempt, exc)
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "authentication_required",
+                    "reason": "application-level password or sign-in gate",
+                    "diagnostics": diagnostics,
+                }
+            diagnostics = capture_failure_diagnostics(page, app, attempt, exc)
+            last_error = RuntimeError(
+                f"{exc}; page title={diagnostics['page_title']!r}; "
+                f"page text={diagnostics['page_text']!r}"
+            )
             print(
-                f"{app.name}: attempt {attempt}/{MAX_ATTEMPTS} did not become ready "
-                f"({type(exc).__name__}: {exc})",
+                f"{app.name}: attempt {attempt}/{MAX_ATTEMPTS} did not become ready; "
+                f"page title={diagnostics['page_title']!r}; "
+                f"page text={diagnostics['page_text']!r}; "
+                f"screenshot={diagnostics['screenshot'] or 'unavailable'}",
                 file=sys.stderr,
             )
             if attempt < MAX_ATTEMPTS:
@@ -142,37 +299,67 @@ def visit_app(browser: Browser, app: App) -> str:
 
 
 def main() -> int:
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     failures: list[str] = []
-    authentication_required: list[str] = []
-    verified: list[str] = []
+    results: list[dict[str, object]] = []
+
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         try:
             for app in APPS:
                 try:
-                    status = visit_app(browser, app)
-                    (authentication_required if status == "authentication_required" else verified).append(app.name)
-                except Exception as exc:  # report every failed app in one run
+                    result = visit_app(browser, app)
+                    results.append(result)
+                    if result["status"] == "responsive_overflow":
+                        failures.append(
+                            f"{app.name}: responsive horizontal overflow detected"
+                        )
+                except Exception as exc:  # report every failed surface in one run
                     failures.append(f"{app.name}: {exc}")
+                    results.append(
+                        {
+                            "name": app.name,
+                            "url": app.url,
+                            "status": "failed",
+                            "reason": f"{type(exc).__name__}: {exc}",
+                        }
+                    )
         finally:
             browser.close()
 
+    verified = sum(item["status"] == "verified" for item in results)
+    gated = sum(item["status"] == "authentication_required" for item in results)
+    report = {
+        "schema_version": 1,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "summary": {
+            "surfaces": len(APPS),
+            "verified": verified,
+            "authentication_required": gated,
+            "failed_or_overflow": len(failures),
+        },
+        "results": results,
+    }
+    (ARTIFACT_DIR / "report.json").write_text(
+        json.dumps(report, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    print(
+        f"Public UI smoke summary: {verified} verified, "
+        f"{gated} authentication-gated, {len(failures)} failed/overflow."
+    )
+    if gated:
+        print(
+            "Authentication-gated surfaces are reachable but their protected "
+            "application UI was not inspected. Use a dedicated synthetic health "
+            "account to verify authenticated screens."
+        )
     if failures:
-        print("Streamlit runtime checks failed:", file=sys.stderr)
+        print("Public UI smoke checks failed:", file=sys.stderr)
         for failure in failures:
             print(f"- {failure}", file=sys.stderr)
         return 1
-
-    print(
-        f"Browser readiness summary: {len(verified)} app(s) verified; "
-        f"{len(authentication_required)} app(s) reached an identity provider."
-    )
-    if authentication_required:
-        print(
-            "Authentication-gated apps are reachable but their application UI "
-            "was not verified. Use an authenticated synthetic health account for "
-            "full end-to-end verification."
-        )
     return 0
 
 
