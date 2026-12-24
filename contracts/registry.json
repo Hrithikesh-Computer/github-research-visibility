@@ -6,7 +6,7 @@
       "contract_id": "engineering_handoff.v1",
       "schema_path": "schemas/engineering_handoff.schema.json",
       "schema_version": 1,
-      "status": "proposed",
+      "status": "active",
       "compatibility": "additive-only-within-v1; breaking changes require a new contract_id"
     },
     {
