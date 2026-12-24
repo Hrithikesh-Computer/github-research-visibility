@@ -17,6 +17,12 @@ class DurableQueueWorkflowIntegrationTests(unittest.TestCase):
         self.assertIn("--to-status completed", workflow)
         self.assertIn("needs.generate-analysis.outputs.has_work == 'true'", workflow)
 
+    def test_analysis_persists_partial_batches_before_completing_source(self):
+        workflow = (ROOT / ".github/workflows/engineering-analysis.yml").read_text(encoding="utf-8")
+        self.assertIn("events_pending", workflow)
+        self.assertIn("persist partial analysis", workflow)
+        self.assertLess(workflow.index("events_pending"), workflow.index("--to-status completed"))
+
     def test_knowledge_consumes_fifo_and_persists_completed_record(self):
         workflow = (ROOT / ".github/workflows/engineering-knowledge.yml").read_text(encoding="utf-8")
         self.assertIn('cron: "13 1-23/6 * * *"', workflow)
