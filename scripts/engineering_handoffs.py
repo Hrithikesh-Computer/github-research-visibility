@@ -303,6 +303,13 @@ def validate_next(args):
         if (record["consumer"] == args.consumer
                 and record["handoff_type"] == args.handoff_type
                 and record["status"] == "proposed"):
+            created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
+            expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+            if expires <= created:
+                raise ValueError(f"Hand-off expiry must follow creation: {record['handoff_id']}")
+            if expires <= utc_now():
+                # Expired records are not allowed to block newer work.
+                continue
             candidates.append((record["created_at"], record["attempt"], record["handoff_id"], record, path))
 
     if not candidates:
