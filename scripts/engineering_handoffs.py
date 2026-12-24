@@ -431,6 +431,8 @@ def claim_next(args):
         raise ValueError("Unsupported authority ceiling")
     if record["approval_required"]:
         raise ValueError("This stage cannot consume an approval-gated hand-off automatically")
+    if not args.lease_owner or len(args.lease_owner) > 128:
+        raise ValueError("lease_owner must contain 1 to 128 characters")
     if args.lease_seconds < 60 or args.lease_seconds > 3600:
         raise ValueError("lease_seconds must be between 60 and 3600")
     generation = int(record.get("lease_generation", 0)) + 1
