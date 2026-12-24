@@ -95,8 +95,8 @@ class DurableHandoffQueueTests(unittest.TestCase):
         self.assertEqual(selected["handoff_id"], second)
 
     def test_queue_stats_reports_pending_and_terminal_records(self):
-        pending = self.create("run-pending")
         completed = self.create("run-completed")
+        pending = self.create("run-pending")
         lease = self.claim()
         self.transition(completed, "accepted", "completed", lease=lease)
         args = Namespace(state_dir=str(self.state))
