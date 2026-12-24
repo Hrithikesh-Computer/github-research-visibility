@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Create and validate persisted, versioned engineering-stage hand-offs.
+
+Hand-offs are untrusted data references, never execution permissions. This
+utility validates schema, expiry, payload integrity, state lineage and evidence
+references before a consumer stage proceeds.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from jsonschema import Draft202012Validator, FormatChecker
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_PATH = ROOT / "schemas" / "engineering_handoff.schema.json"
+HANDOFF_DIR = Path("operations") / "handoffs"
+SHA_RE = re.compile(r"^[a-fA-F0-9]{40,64}$")
+
+
+def utc_now():
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+
+def timestamp(value):
+    return value.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def read_jsonl(path):
+    path = Path(path)
+    if not path.exists():
+        return []
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlinked JSONL file: {path}")
+    records = []
+    with path.open("r", encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Malformed JSON at {path}:{number}") from exc
+            if not isinstance(record, dict):
+                raise ValueError(f"Expected object at {path}:{number}")
+            records.append(record)
+    return records
+
+
+def safe_file(root, relative):
+    root = Path(root).resolve()
+    candidate = Path(relative)
+    if candidate.is_absolute() or any(part in ("", ".", "..") for part in candidate.parts):
+        raise ValueError("payload_ref must be a normalized relative path")
+    path = root / candidate
+    if path.is_symlink():
+        raise ValueError("payload_ref must not resolve to a symlink")
+    resolved = path.resolve()
+    if root not in resolved.parents:
+        raise ValueError("payload_ref escapes the state directory")
+    if not resolved.is_file():
+        raise ValueError(f"payload file does not exist: {relative}")
+    return resolved
+
+
+def digest(path):
+    value = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            value.update(chunk)
+    return value.hexdigest()
+
+
+def load_schema():
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    return schema
+
+
+def validate_schema(record):
+    validator = Draft202012Validator(load_schema(), format_checker=FormatChecker())
+    errors = sorted(validator.iter_errors(record), key=lambda error: list(error.path))
+    if errors:
+        first = errors[0]
+        location = "/".join(str(item) for item in first.path) or "<root>"
+        raise ValueError(f"engineering_handoff.v1 invalid at {location}: {first.message}")
+
+
+def evidence_ids(state_dir):
+    return sorted({
+        item["id"] for item in read_jsonl(Path(state_dir) / "evidence.jsonl")
+        if isinstance(item.get("id"), str) and item["id"]
+    })
+
+
+def create_handoff(args):
+    state_dir = Path(args.state_dir)
+    payload = safe_file(state_dir, args.payload_ref)
+    source_revision = args.source_state_revision
+    if not SHA_RE.fullmatch(source_revision):
+        raise ValueError("source_state_revision must be a 40-64 character Git SHA")
+    if args.ttl_hours < 1 or args.ttl_hours > 168:
+        raise ValueError("ttl_hours must be between 1 and 168")
+    now = utc_now()
+    payload_sha = digest(payload)
+    refs = evidence_ids(state_dir) if args.include_all_evidence else []
+    seed = "|".join((
+        "engineering_handoff.v1", args.handoff_type, args.producer,
+        args.consumer, args.correlation_id, source_revision, payload_sha,
+    ))
+    idempotency_key = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    record = {
+        "schema_version": 1,
+        "contract_id": "engineering_handoff.v1",
+        "handoff_id": "handoff-" + idempotency_key[:32],
+        "correlation_id": args.correlation_id,
+        "idempotency_key": idempotency_key,
+        "handoff_type": args.handoff_type,
+        "producer": args.producer,
+        "consumer": args.consumer,
+        "created_at": timestamp(now),
+        "expires_at": timestamp(now + dt.timedelta(hours=args.ttl_hours)),
+        "status": "proposed",
+        "authority_ceiling": "L2_propose",
+        "approval_required": False,
+        "evidence_ids": refs,
+        "payload_ref": args.payload_ref,
+        "payload_sha256": payload_sha,
+        "source_state_revision": source_revision,
+        "policy_ref": "governance_pending_gdi_validation",
+        "notes": "Data hand-off only; consumer must validate provenance and enforce its own policy.",
+    }
+    validate_schema(record)
+    target_dir = state_dir / HANDOFF_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / (record["handoff_id"] + ".json")
+    if target.is_symlink():
+        raise ValueError("Refusing symlinked hand-off target")
+    if target.exists():
+        existing = json.loads(target.read_text(encoding="utf-8"))
+        validate_schema(existing)
+        if existing["idempotency_key"] != idempotency_key:
+            raise ValueError("Idempotency collision; refusing to overwrite hand-off")
+        print(json.dumps({"created": False, "handoff_id": existing["handoff_id"], "path": str(target)}))
+        return
+    fd, temporary = tempfile.mkstemp(prefix=target.name + ".", dir=str(target_dir))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    print(json.dumps({"created": True, "handoff_id": record["handoff_id"], "path": str(target)}))
+
+
+def validate_latest(args):
+    state_dir = Path(args.state_dir)
+    directory = state_dir / HANDOFF_DIR
+    if not directory.exists():
+        raise ValueError("No persisted hand-offs are available")
+    candidates = []
+    for path in directory.glob("*.json"):
+        if path.is_symlink():
+            raise ValueError(f"Refusing symlinked hand-off: {path.name}")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        validate_schema(record)
+        if record["consumer"] == args.consumer and record["handoff_type"] == args.handoff_type:
+            candidates.append((record["created_at"], record, path))
+    if not candidates:
+        raise ValueError(f"No {args.handoff_type} hand-off found for consumer {args.consumer}")
+    _, record, path = max(candidates, key=lambda item: (item[0], item[1]["handoff_id"]))
+    now = utc_now()
+    expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+    if expires <= now:
+        raise ValueError(f"Latest matching hand-off expired: {record['handoff_id']}")
+    if record["status"] not in ("proposed", "accepted", "completed"):
+        raise ValueError(f"Latest matching hand-off is not consumable: {record['status']}")
+    payload = safe_file(state_dir, record["payload_ref"])
+    if digest(payload) != record["payload_sha256"]:
+        raise ValueError(f"Payload digest mismatch: {record['payload_ref']}")
+    if args.expected_payload_ref and record["payload_ref"] != args.expected_payload_ref:
+        raise ValueError("Hand-off payload reference does not match this consumer's expected input")
+    available = set(evidence_ids(state_dir))
+    missing = set(record["evidence_ids"]) - available
+    if missing:
+        raise ValueError("Hand-off references missing evidence: " + ", ".join(sorted(missing)))
+    if record["authority_ceiling"] not in ("L0_observe", "L1_analyse", "L2_propose"):
+        raise ValueError("Unsupported authority ceiling")
+    if record["approval_required"]:
+        raise ValueError("This stage cannot consume an approval-gated hand-off automatically")
+    print(json.dumps({
+        "valid": True,
+        "handoff_id": record["handoff_id"],
+        "producer": record["producer"],
+        "consumer": record["consumer"],
+        "payload_ref": record["payload_ref"],
+        "payload_sha256": record["payload_sha256"],
+        "source_state_revision": record["source_state_revision"],
+        "evidence_count": len(record["evidence_ids"]),
+        "contract_id": record["contract_id"],
+        "authority_ceiling": record["authority_ceiling"],
+        "handoff_path": str(path),
+    }, sort_keys=True))
+
+
+def parser():
+    root = argparse.ArgumentParser(description=__doc__)
+    commands = root.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("create")
+    create.add_argument("--state-dir", required=True)
+    create.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
+    create.add_argument("--producer", required=True)
+    create.add_argument("--consumer", required=True)
+    create.add_argument("--payload-ref", required=True)
+    create.add_argument("--source-state-revision", required=True)
+    create.add_argument("--correlation-id", required=True)
+    create.add_argument("--ttl-hours", type=int, default=36)
+    create.add_argument("--include-all-evidence", action="store_true")
+    create.set_defaults(func=create_handoff)
+    validate = commands.add_parser("validate-latest")
+    validate.add_argument("--state-dir", required=True)
+    validate.add_argument("--consumer", required=True)
+    validate.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
+    validate.add_argument("--expected-payload-ref")
+    validate.set_defaults(func=validate_latest)
+    return root
+
+
+if __name__ == "__main__":
+    arguments = parser().parse_args()
+    arguments.func(arguments)
