@@ -11,7 +11,6 @@ on:
       - "tests/test_cross_repository_quality.py"
       - "README.md"
       - "scripts/check_cross_repository_quality.py"
-      - "tests/test_cross_repository_quality.py"
       - ".github/workflows/cross-repository-quality.yml"
   push:
     branches: [main]
@@ -43,12 +42,12 @@ jobs:
           python-version: "3.12"
       - name: Require dedicated read-only public repository token
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
+          GH_TOKEN: ${{ secrets.REPOSITORY_READ_TOKEN }}
         run: |
-          test -n "$GH_TOKEN" || { echo "::error::Configure the fine-grained read-only GITHUB_REPOSITORY_READ_TOKEN secret; the workflow token has a shared installation API quota."; exit 1; }
+          test -n "$GH_TOKEN" || { echo "::error::Configure the fine-grained read-only REPOSITORY_READ_TOKEN secret; the workflow token has a shared installation API quota."; exit 1; }
       - name: Test quality gate rules
         run: python -m unittest discover -s tests -p "test_cross_repository_quality.py" -v
       - name: Verify registry, repository visibility, README links, project names, CI badges, evidence ledgers and portfolio endpoint
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
+          GH_TOKEN: ${{ secrets.REPOSITORY_READ_TOKEN }}
         run: python scripts/check_cross_repository_quality.py
