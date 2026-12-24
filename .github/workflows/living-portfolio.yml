@@ -63,6 +63,7 @@ jobs:
       - name: Install pinned age CLI
         run: |
           go install filippo.io/age/cmd/...@v1.4.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           age --version
 
@@ -138,6 +139,7 @@ jobs:
       - name: Install pinned age CLI
         run: |
           go install filippo.io/age/cmd/...@v1.4.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           age --version
 
