@@ -215,6 +215,21 @@ jobs:
           name: encrypted-engineering-analysis-state
           path: encrypted-transfer
 
+      - name: Set up Go for pinned age release
+        if: steps.receipt.outputs.skip != 'true'
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: "1.24.0"
+          cache: false
+
+      - name: Install pinned age v1.4.0
+        if: steps.receipt.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          go install filippo.io/age/cmd/...@v1.4.0
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          "$HOME/go/bin/age" --version | grep -F "1.4.0"
+
       - name: Decrypt and validate analysis state
         if: steps.receipt.outputs.skip != 'true'
         env:
@@ -222,23 +237,11 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
-      - name: Set up Go for pinned age release
-        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
-        with:
-          go-version: "1.24.0"
-          cache: false
-
-      - name: Install pinned age v1.4.0
-        run: |
-          set -euo pipefail
-          go install filippo.io/age/cmd/...@v1.4.0
-          echo "$HOME/go/bin" >> "$GITHUB_PATH"
-          "$HOME/go/bin/age" --version | grep -F "1.4.0"
           identity="$RUNNER_TEMP/state-artifact-identity.txt"
-          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          printf '%s\\n' "$AGE_IDENTITY" > "$identity"
           chmod 600 "$identity"
           age --decrypt --identity "$identity" --output "$RUNNER_TEMP/analysis-transfer.tar.gz" encrypted-transfer/analysis-transfer.tar.gz.age
-          if tar -tzf "$RUNNER_TEMP/analysis-transfer.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+          if tar -tzf "$RUNNER_TEMP/analysis-transfer.tar.gz" | grep -Eq '(^/|(^|/)\\.\\.(/|$))'; then
             echo "::error::Unsafe archive path."
             exit 1
           fi
@@ -247,13 +250,12 @@ jobs:
           rm -f "$identity"
           test -f analysis-transfer/state-base-revision.txt
           test -f analysis-transfer/analysis-state.tar.gz
-          if tar -tzf analysis-transfer/analysis-state.tar.gz | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+          if tar -tzf analysis-transfer/analysis-state.tar.gz | grep -Eq '(^/|(^|/)\\.\\.(/|$))'; then
             echo "::error::Unsafe analysis archive path."
             exit 1
           fi
           mkdir -p analysis-state
           tar --no-same-owner --no-same-permissions -xzf analysis-transfer/analysis-state.tar.gz -C analysis-state
-
       - name: Verify state revision and persist analysis snapshot
         if: steps.receipt.outputs.skip != 'true'
         working-directory: ingestion-state
