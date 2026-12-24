@@ -49,7 +49,10 @@ class PersistentIngestionWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("backup_ingestion_state.py verify", self.generation)
         self.assertIn("audit_ingestion_integrity.py", self.generation)
         self.assertIn("verify_ingestion_recovery.py", self.generation)
-        self.assertLess(self.generation.index("verify_ingestion_recovery.py"), self.generation.index("age --encrypt"))
+        self.assertLess(
+            self.generation.index("verify_ingestion_recovery.py"),
+            self.generation.index('age --encrypt --recipient "$AGE_RECIPIENT" --output ingestion-transfer.tar.gz.age'),
+        )
 
     def test_never_force_pushes_state(self):
         self.assertNotIn("--force", self.workflow)
