@@ -89,28 +89,34 @@ jobs:
           ANALYSIS_MAX_EVENTS: "20"
         run: |
           set -euo pipefail
-          python scripts/engineering_handoffs.py transition \
-            --state-dir ingestion-state/data/ingestion \
-            --handoff-id "$HANDOFF_ID" \
-            --expected-status proposed \
-            --to-status accepted
           python scripts/analyze_engineering_changes.py --state-dir ingestion-state/data/ingestion --max-events 20
           test -f ingestion-state/data/ingestion/engineering_changes.jsonl || : > ingestion-state/data/ingestion/engineering_changes.jsonl
-          python scripts/engineering_handoffs.py create \
-            --state-dir ingestion-state/data/ingestion \
-            --handoff-type analysis \
-            --producer engineering-analysis \
-            --consumer engineering-knowledge \
-            --payload-ref engineering_changes.jsonl \
-            --source-state-revision "$(git -C ingestion-state rev-parse HEAD)" \
-            --correlation-id "$GITHUB_RUN_ID" \
-            --ttl-hours 36 \
-            --include-all-evidence
-          python scripts/engineering_handoffs.py transition \
-            --state-dir ingestion-state/data/ingestion \
-            --handoff-id "$HANDOFF_ID" \
-            --expected-status accepted \
-            --to-status completed
+          pending="$(jq -r '.events_pending' ingestion-state/data/ingestion/analysis_summary.json)"
+          echo "Unprocessed events remaining: $pending"
+          if [ "$pending" -eq 0 ]; then
+            python scripts/engineering_handoffs.py transition \
+              --state-dir ingestion-state/data/ingestion \
+              --handoff-id "$HANDOFF_ID" \
+              --expected-status proposed \
+              --to-status accepted
+            python scripts/engineering_handoffs.py create \
+              --state-dir ingestion-state/data/ingestion \
+              --handoff-type analysis \
+              --producer engineering-analysis \
+              --consumer engineering-knowledge \
+              --payload-ref engineering_changes.jsonl \
+              --source-state-revision "$(git -C ingestion-state rev-parse HEAD)" \
+              --correlation-id "$GITHUB_RUN_ID" \
+              --ttl-hours 36 \
+              --include-all-evidence
+            python scripts/engineering_handoffs.py transition \
+              --state-dir ingestion-state/data/ingestion \
+              --handoff-id "$HANDOFF_ID" \
+              --expected-status accepted \
+              --to-status completed
+          else
+            echo "Batch limit reached; persist partial analysis and leave the evidence hand-off proposed for the next scheduled run."
+          fi
 
       - name: Package encrypted analysis state
         if: steps.handoff.outputs.has_work == 'true'
