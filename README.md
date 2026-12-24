@@ -42,3 +42,20 @@ This repository maintains the curated public project catalog and typed relations
 - [docs/ECOSYSTEM_INTEGRATION.md](docs/ECOSYSTEM_INTEGRATION.md) — data ownership, public/private boundaries, five-phase operating model, and publishing contract.
 
 The curated catalog is deliberately separate from config/repositories.json, which controls activity ingestion. A project can be listed publicly without being polled for events. Private repositories and private operational state are excluded from the public catalog. The Firebase portfolio frontend fetches the canonical registry directly from this repository's main branch and renders its public project cards; the GitHub Pages publication workflow consumes the same registry and relationship graph when an operator explicitly dispatches it with the required `PUBLISH` confirmation. These are separate consumers with different refresh and publication controls.
+
+## Citing this work
+
+If you use this project in research or engineering work, cite the software. GitHub can render the citation metadata from [CITATION.cff](CITATION.cff).
+
+**BibTeX (repository citation):**
+
+```bibtex
+@software{nimje_github_research_visibility,
+  author = {Ritikesh Nimje},
+  title  = {GitHub Research Visibility},
+  url    = {https://github.com/Hrithikesh-Computer/github-research-visibility}
+}
+```
+
+No version or license is asserted here until repository metadata is verified. No DOI is claimed for the moving repository branch; cite an archived release if a DOI becomes available.
+
