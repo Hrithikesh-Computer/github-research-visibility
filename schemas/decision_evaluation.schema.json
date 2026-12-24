@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/decision_evaluation.schema.json",
+  "title": "DecisionEvaluation",
+  "description": "Deterministic multi-criteria ranking. It is a proposal for a human decision, not an approval or execution instruction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "contract_id", "evaluation_id", "decision_id", "question", "input_sha256", "evaluated_at", "scoring_method", "weights", "ranking", "selections", "decision_owner", "authority_ceiling", "status", "caveats"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "contract_id": { "const": "decision_evaluation.v1" },
+    "evaluation_id": { "type": "string", "minLength": 1 },
+    "decision_id": { "type": "string", "minLength": 1 },
+    "question": { "type": "string", "minLength": 1 },
+    "input_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "evaluated_at": { "type": "string", "format": "date-time" },
+    "scoring_method": { "const": "weighted_mcda_v1" },
+    "weights": {
+      "const": {
+        "feasibility": 0.25,
+        "reliability": 0.25,
+        "evidence_strength": 0.2,
+        "cost_efficiency": 0.15,
+        "adaptability": 0.15
+      }
+    },
+    "ranking": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["option_id", "overall_score", "risk_score", "experimentation_value"],
+        "properties": {
+          "option_id": { "type": "string", "minLength": 1 },
+          "overall_score": { "type": "number", "minimum": 0, "maximum": 5 },
+          "risk_score": { "type": "number", "minimum": 0, "maximum": 5 },
+          "experimentation_value": { "type": "number", "minimum": 0, "maximum": 5 }
+        }
+      }
+    },
+    "selections": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["best_overall", "lowest_risk", "lowest_cost", "most_adaptable", "most_experimental"],
+      "properties": {
+        "best_overall": { "type": "string", "minLength": 1 },
+        "lowest_risk": { "type": "string", "minLength": 1 },
+        "lowest_cost": { "type": "string", "minLength": 1 },
+        "most_adaptable": { "type": "string", "minLength": 1 },
+        "most_experimental": { "type": "string", "minLength": 1 }
+      }
+    },
+    "decision_owner": { "const": "human" },
+    "authority_ceiling": { "const": "L2_propose" },
+    "status": { "const": "proposal_only" },
+    "caveats": { "type": "array", "items": { "type": "string" } }
+  }
+}
