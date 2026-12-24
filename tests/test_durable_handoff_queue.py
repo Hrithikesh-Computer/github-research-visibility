@@ -77,6 +77,22 @@ class DurableHandoffQueueTests(unittest.TestCase):
         self.assertTrue(selected["has_work"])
         self.assertEqual(selected["handoff_id"], second)
 
+    def test_queue_stats_reports_pending_and_terminal_records(self):
+        pending = self.create("run-pending")
+        completed = self.create("run-completed")
+        self.transition(completed, "proposed", "accepted")
+        self.transition(completed, "accepted", "completed")
+        args = Namespace(state_dir=str(self.state))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            handoffs.queue_stats(args)
+        stats = json.loads(output.getvalue())
+        self.assertEqual(stats["total_records"], 2)
+        self.assertEqual(stats["pending_count"], 1)
+        self.assertEqual(stats["counts"]["engineering-analysis:evidence:proposed"], 1)
+        self.assertEqual(stats["counts"]["engineering-analysis:evidence:completed"], 1)
+        self.assertIsNotNone(stats["oldest_pending_age_seconds"])
+
     def test_empty_queue_is_successful_no_work_result(self):
         result = self.next_item()
         self.assertTrue(result["valid"])
