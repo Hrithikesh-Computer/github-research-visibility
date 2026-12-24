@@ -1,0 +1,112 @@
+name: Recover legacy immutable hand-off payloads
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/repair-legacy-handoff-payloads.yml"
+      - "scripts/repair_legacy_handoff_payloads.py"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: private-state-writes
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted recovery code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Check out private state for verified migration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ vars.STATE_REPOSITORY }}
+          ref: main
+          path: state-checkout
+          token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
+          persist-credentials: true
+
+      - name: Set up Go for native post-quantum age support
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: "1.27.0"
+          cache: false
+
+      - name: Install pinned age CLI
+        run: |
+          go install filippo.io/age/cmd/...@v1.4.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          age --version
+
+      - name: Download original encrypted ingestion artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: encrypted-ingestion-state
+          repository: ${{ github.repository }}
+          run-id: 51559933244
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: legacy-artifacts/51559933244
+
+      - name: Download second original encrypted ingestion artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: encrypted-ingestion-state
+          repository: ${{ github.repository }}
+          run-id: 51597218483
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: legacy-artifacts/51597218483
+
+      - name: Decrypt original state artifacts
+        env:
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          set +x
+          test -n "$AGE_IDENTITY" || { echo "::error::STATE_ARTIFACT_AGE_IDENTITY is not configured."; exit 1; }
+          identity="$RUNNER_TEMP/private-state-identity.txt"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
+          chmod 600 "$identity"
+          mkdir -p recovered/51559933244 recovered/51597218483
+          age --decrypt --identity "$identity" \
+            --output recovered/51559933244/transfer.tar.gz \
+            legacy-artifacts/51559933244/ingestion-transfer.tar.gz.age
+          age --decrypt --identity "$identity" \
+            --output recovered/51597218483/transfer.tar.gz \
+            legacy-artifacts/51597218483/ingestion-transfer.tar.gz.age
+          rm -f "$identity"
+
+      - name: Verify original payloads and create immutable snapshots
+        run: |
+          python -m pip install --disable-pip-version-check jsonschema==4.26.0
+          python scripts/repair_legacy_handoff_payloads.py \
+            --state-dir state-checkout/data/ingestion \
+            --artifact-root recovered
+
+      - name: Commit only verified payload snapshots and hand-off references
+        working-directory: state-checkout
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            data/ingestion/operations/payloads/events-*.jsonl \
+            data/ingestion/operations/handoffs/handoff-58cd09e6f64e478095a195dcc2b1c06b.json \
+            data/ingestion/operations/handoffs/handoff-b3a92c0bccbd0363b77c2f636fda773b.json
+          if git diff --cached --quiet; then
+            echo "Legacy hand-off payloads are already recovered and unchanged."
+          else
+            git commit -m "fix(ingestion): recover immutable legacy handoff payloads"
+            git push origin HEAD:main
+          fi
