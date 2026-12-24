@@ -97,6 +97,18 @@ class DurableHandoffQueueTests(unittest.TestCase):
         result = self.next_item()
         self.assertFalse(result["has_work"])
 
+    def test_expired_oldest_item_does_not_block_newer_work(self):
+        expired = self.create("run-expired")
+        expired_path = self.state / "operations" / "handoffs" / f"{expired}.json"
+        record = json.loads(expired_path.read_text(encoding="utf-8"))
+        record["created_at"] = "2020-01-01T00:00:00Z"
+        record["expires_at"] = "2020-01-02T00:00:00Z"
+        expired_path.write_text(json.dumps(record), encoding="utf-8")
+        newer = self.create("run-newer")
+        selected = self.next_item()
+        self.assertTrue(selected["has_work"])
+        self.assertEqual(selected["handoff_id"], newer)
+
     def test_queue_rejects_tampered_payload(self):
         self.create("run-1")
         (self.state / "events.jsonl").write_text('{"event_id":"changed"}\n', encoding="utf-8")
