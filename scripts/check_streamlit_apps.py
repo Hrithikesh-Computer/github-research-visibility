@@ -58,7 +58,7 @@ APPS = (
     App(
         "Agentic AI Authority Simulator",
         "https://agentic-ai-simulator.streamlit.app/",
-        "Agentic AI Authority Simulator",
+        "Agentic AI",
     ),
 )
 
