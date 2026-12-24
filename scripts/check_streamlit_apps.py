@@ -136,6 +136,38 @@ def capture_responsive_views(page: Page, app: App) -> dict[str, dict[str, int]]:
     return {"desktop": desktop, "mobile": mobile}
 
 
+def capture_failure_diagnostics(
+    page: Page, app: App, attempt: int, error: Exception
+) -> dict[str, str]:
+    """Save the failed page state so a timeout can be diagnosed from CI artifacts."""
+    try:
+        body_text = page.locator("body").inner_text(timeout=5_000)
+    except Exception:
+        body_text = ""
+    compact_text = re.sub(r"\\s+", " ", body_text).strip()[:1_200]
+    screenshot_path = ARTIFACT_DIR / (
+        f"{slug(app.name)}-attempt-{attempt}-failure.png"
+    )
+    screenshot = ""
+    try:
+        ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+        page.screenshot(
+            path=str(screenshot_path),
+            full_page=True,
+            animations="disabled",
+            timeout=10_000,
+        )
+        screenshot = str(screenshot_path)
+    except Exception:
+        pass
+    return {
+        "error": f"{type(error).__name__}: {error}",
+        "page_title": page.title(),
+        "page_text": compact_text,
+        "screenshot": screenshot,
+    }
+
+
 def visit_app(browser: Browser, app: App) -> dict[str, object]:
     """Return a structured result; raise only for actual runtime/UI failures."""
     last_error: Exception | None = None
@@ -236,10 +268,25 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "status": "authentication_required",
                     "reason": "identity provider redirect during app initialization",
                 }
-            last_error = exc
+            if has_application_login_gate(page):
+                diagnostics = capture_failure_diagnostics(page, app, attempt, exc)
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "authentication_required",
+                    "reason": "application-level password or sign-in gate",
+                    "diagnostics": diagnostics,
+                }
+            diagnostics = capture_failure_diagnostics(page, app, attempt, exc)
+            last_error = RuntimeError(
+                f"{exc}; page title={diagnostics['page_title']!r}; "
+                f"page text={diagnostics['page_text']!r}"
+            )
             print(
-                f"{app.name}: attempt {attempt}/{MAX_ATTEMPTS} did not become ready "
-                f"({type(exc).__name__}: {exc})",
+                f"{app.name}: attempt {attempt}/{MAX_ATTEMPTS} did not become ready; "
+                f"page title={diagnostics['page_title']!r}; "
+                f"page text={diagnostics['page_text']!r}; "
+                f"screenshot={diagnostics['screenshot'] or 'unavailable'}",
                 file=sys.stderr,
             )
             if attempt < MAX_ATTEMPTS:
