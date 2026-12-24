@@ -16,7 +16,7 @@ The cross-repository quality gate inspects only repositories declared in `config
    - Discussions: Read-only.
 6. Set an expiry date and store the token in a password manager.
 7. In `Hrithikesh-Computer/github-research-visibility`, open **Settings → Secrets and variables → Actions → New repository secret**.
-8. Name the secret `GITHUB_REPOSITORY_READ_TOKEN` and paste the token value there.
+8. Name the secret `REPOSITORY_READ_TOKEN` and paste the token value there. GitHub reserves the `GITHUB_` prefix for its own environment variables, so it cannot be used for a custom secret name.
 
 ## Repository allowlist
 
