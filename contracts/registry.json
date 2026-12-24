@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "registry_version": 1,
+  "contracts": [
+    {
+      "contract_id": "engineering_handoff.v1",
+      "schema_path": "schemas/engineering_handoff.schema.json",
+      "schema_version": 1,
+      "status": "active",
+      "compatibility": "additive-only-within-v1; breaking changes require a new contract_id"
+    },
+    {
+      "contract_id": "engineering_change.v2",
+      "schema_path": "schemas/engineering_change.schema.json",
+      "schema_version": 2,
+      "status": "existing"
+    },
+    {
+      "contract_id": "evidence_record.v1",
+      "schema_path": "schemas/evidence_record.schema.json",
+      "schema_version": 1,
+      "status": "existing"
+    },
+    {
+      "contract_id": "knowledge_link.v1",
+      "schema_path": "schemas/knowledge_link.schema.json",
+      "schema_version": 1,
+      "status": "existing"
+    },
+    {
+      "contract_id": "decision_candidate.v1",
+      "schema_path": "schemas/decision_candidate.schema.json",
+      "schema_version": 1,
+      "status": "existing"
+    },
+    {
+      "contract_id": "approval_record.v1",
+      "schema_path": "schemas/approval_record.schema.json",
+      "schema_version": 1,
+      "status": "existing"
+    },
+    {
+      "contract_id": "approval_event.v1",
+      "schema_path": "schemas/approval_event.schema.json",
+      "schema_version": 1,
+      "status": "existing"
+    },
+    {
+      "contract_id": "github_event.v1",
+      "schema_path": "schemas/github_event.schema.json",
+      "schema_version": 1,
+      "status": "existing"
+    }
+  ],
+  "rules": [
+    "Existing schema versions are immutable in this initial registry migration.",
+    "A breaking contract change requires a new contract identifier and schema version.",
+    "A hand-off is data, not authority; consumers must independently enforce policy.",
+    "Only L0-L2 authority is expressible in engineering_handoff.v1.",
+    "L3 or L4 execution requires a separate, exact, human-authorised execution protocol and is not granted by this contract.",
+    "Unknown contract identifiers and unsupported versions must be rejected."
+  ]
+}
