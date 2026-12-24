@@ -63,6 +63,14 @@ jobs:
       - name: Prepare knowledge output directory
         run: mkdir -p generated-knowledge
 
+      - name: Validate analysis hand-off
+        run: >-
+          python scripts/engineering_handoffs.py validate-latest
+          --state-dir ingestion-state/data/ingestion
+          --consumer engineering-knowledge
+          --handoff-type analysis
+          --expected-payload-ref engineering_changes.jsonl
+
       - name: Build evidence-linked knowledge snapshots
         env:
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
@@ -107,13 +115,31 @@ jobs:
           token: ${{ secrets.STATE_REPOSITORY_WRITE_TOKEN }}
           persist-credentials: true
 
+      - name: Check durable receipt for this workflow run
+        id: receipt
+        working-directory: ingestion-state
+        env:
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid workflow run ID."; exit 1; }
+          receipt="data/ingestion/operations/persistence_receipts/$WORKFLOW_RUN_ID.json"
+          if [ -f "$receipt" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "This workflow run already has a durable persistence receipt."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download encrypted knowledge state
+        if: steps.receipt.outputs.skip != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: encrypted-engineering-knowledge-state
           path: encrypted-knowledge-transfer
 
       - name: Decrypt knowledge state in persistence job
+        if: steps.receipt.outputs.skip != 'true'
         env:
           AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
@@ -133,6 +159,7 @@ jobs:
           rm -f "$identity"
 
       - name: Verify state revision and persist knowledge snapshots
+        if: steps.receipt.outputs.skip != 'true'
         working-directory: ingestion-state
         run: |
           expected="$(cat ../knowledge-transfer/state-base-revision.txt)"
@@ -146,10 +173,10 @@ jobs:
           done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ingestion/knowledge_projects.jsonl data/ingestion/knowledge_topics.jsonl data/ingestion/knowledge_links.jsonl data/ingestion/decision_candidates.jsonl data/ingestion/pattern_candidates.jsonl data/ingestion/open_questions.jsonl data/ingestion/milestones.jsonl data/ingestion/knowledge_summary.json
-          if git diff --cached --quiet; then
-            echo "Knowledge snapshots are unchanged."
-          else
-            git commit -m "Rebuild evidence-linked engineering knowledge"
-            git push origin HEAD:main
-          fi
+          receipt="data/ingestion/operations/persistence_receipts/$GITHUB_RUN_ID.json"
+          test ! -e "$receipt" || { echo "::error::Persistence receipt appeared during this run; refusing duplicate write."; exit 1; }
+          mkdir -p "$(dirname "$receipt")"
+          jq -n --arg run_id "$GITHUB_RUN_ID" --arg source_revision "$expected" --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg workflow "$GITHUB_WORKFLOW" '{schema_version:1,workflow_run_id:$run_id,source_state_revision:$source_revision,created_at:$created_at,workflow:$workflow}' > "$receipt"
+          git add data/ingestion/knowledge_projects.jsonl data/ingestion/knowledge_topics.jsonl data/ingestion/knowledge_links.jsonl data/ingestion/decision_candidates.jsonl data/ingestion/pattern_candidates.jsonl data/ingestion/open_questions.jsonl data/ingestion/milestones.jsonl data/ingestion/knowledge_summary.json "$receipt"
+          git commit -m "Persist knowledge snapshots and workflow receipt"
+          git push origin HEAD:main
