@@ -19,7 +19,8 @@
     "authority_ceiling",
     "approval_required",
     "evidence_ids",
-    "payload_ref"
+    "payload_ref",
+    "expires_at"
   ],
   "properties": {
     "schema_version": {
@@ -47,8 +48,7 @@
         "analysis",
         "knowledge",
         "experiment_proposal",
-        "decision_proposal",
-        "execution_request"
+        "decision_proposal"
       ]
     },
     "producer": {
