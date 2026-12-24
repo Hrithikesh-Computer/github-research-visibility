@@ -1,6 +1,11 @@
 name: Operational health and state backup
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/operational-health.yml"
   workflow_dispatch:
   schedule:
     - cron: "23 4 * * *"
