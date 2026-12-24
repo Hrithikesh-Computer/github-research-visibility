@@ -121,16 +121,19 @@ def wait_for_app(page: Page, app: App) -> None:
     """Wait for the app title using semantic and rendered-text fallbacks."""
     pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
     candidates = (
-        page.get_by_role("heading", name=pattern),
         page.locator("h1").filter(has_text=pattern),
         page.get_by_text(pattern, exact=False),
+        page.get_by_role("heading", name=pattern),
     )
     deadline = time.monotonic() + APP_READY_TIMEOUT_MS / 1_000
     last_error: Exception | None = None
     for candidate in candidates:
         remaining = max(1, int((deadline - time.monotonic()) * 1_000))
+        candidate_timeout = min(20_000, remaining)
         try:
-            candidate.first.wait_for(state="visible", timeout=remaining)
+            candidate.first.wait_for(
+                state="visible", timeout=candidate_timeout
+            )
             return
         except PlaywrightTimeoutError as exc:
             last_error = exc
@@ -245,7 +248,6 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 print(f"{app.name}: waking sleeping Community Cloud app")
                 wake_button.first.click(timeout=15_000)
 
-            wait_for_app(page, app)
             if has_streamlit_access_error(page):
                 views = capture_responsive_views(page, app)
                 return {
@@ -259,6 +261,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "responsive": views,
                 }
 
+            wait_for_app(page, app)
             if has_application_login_gate(page):
                 views = capture_responsive_views(page, app)
                 print(
