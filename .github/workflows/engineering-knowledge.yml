@@ -106,7 +106,7 @@ jobs:
             --state-dir ingestion-state/data/ingestion \
             --consumer engineering-knowledge \
             --handoff-type analysis \
-            --expected-payload-ref engineering_changes.jsonl \
+            --expected-payload-prefix operations/payloads/engineering_changes- \
             --expected-producer engineering-analysis \
             --lease-owner "$GITHUB_RUN_ID" \
             --lease-seconds 3600)"
