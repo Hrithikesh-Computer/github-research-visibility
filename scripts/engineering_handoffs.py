@@ -125,7 +125,11 @@ def create_handoff(args):
     if retry_of:
         if "/" in retry_of or "\\" in retry_of or retry_of in (".", ".."):
             raise ValueError("retry_of must be a hand-off identifier")
-        previous_path = state_dir / HANDOFF_DIR / (retry_of + ".json")
+        operations_dir = state_dir / "operations"
+        handoff_dir = state_dir / HANDOFF_DIR
+        if operations_dir.is_symlink() or handoff_dir.is_symlink():
+            raise ValueError("handoff directories must not be symlinks")
+        previous_path = handoff_dir / (retry_of + ".json")
         if previous_path.is_symlink() or not previous_path.is_file():
             raise ValueError("retry_of does not identify a persisted hand-off")
         previous = json.loads(previous_path.read_text(encoding="utf-8"))
@@ -138,8 +142,11 @@ def create_handoff(args):
             ("handoff_type", args.handoff_type),
             ("producer", args.producer),
             ("consumer", args.consumer),
+            ("source_state_revision", source_revision),
+            ("payload_sha256", payload_sha),
+            ("evidence_ids", refs),
         )):
-            raise ValueError("retry must preserve hand-off type, producer and consumer")
+            raise ValueError("retry must preserve the original input, producer and consumer")
     seed = "|".join((
         "engineering_handoff.v1", args.handoff_type, args.producer,
         args.consumer, args.correlation_id, source_revision, payload_sha,
