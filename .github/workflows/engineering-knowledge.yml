@@ -103,6 +103,7 @@ jobs:
             --handoff-id "$HANDOFF_ID" \
             --expected-status accepted \
             --to-status completed
+          cp "ingestion-state/data/ingestion/operations/handoffs/$HANDOFF_ID.json" generated-knowledge/consumed-handoff.json
 
       - name: Encrypt private knowledge state for artifact transfer
         if: steps.handoff.outputs.has_work == 'true'
@@ -192,18 +193,22 @@ jobs:
           expected="$(cat ../knowledge-transfer/state-base-revision.txt)"
           actual="$(git rev-parse HEAD)"
           test "$expected" = "$actual" || { echo "::error::Private state changed during knowledge generation. Refusing stale write; rerun the workflow."; exit 1; }
-          for file in knowledge_projects.jsonl knowledge_topics.jsonl knowledge_links.jsonl decision_candidates.jsonl pattern_candidates.jsonl open_questions.jsonl milestones.jsonl knowledge_summary.json; do
+          for file in knowledge_projects.jsonl knowledge_topics.jsonl knowledge_links.jsonl decision_candidates.jsonl pattern_candidates.jsonl open_questions.jsonl milestones.jsonl knowledge_summary.json consumed-handoff.json; do
             test -f "../knowledge-transfer/$file" || { echo "::error::Missing generated knowledge output: $file"; exit 1; }
           done
           for file in knowledge_projects.jsonl knowledge_topics.jsonl knowledge_links.jsonl decision_candidates.jsonl pattern_candidates.jsonl open_questions.jsonl milestones.jsonl knowledge_summary.json; do
             install -D "../knowledge-transfer/$file" "data/ingestion/$file"
           done
+          handoff_id="$(jq -r '.handoff_id' ../knowledge-transfer/consumed-handoff.json)"
+          [[ "$handoff_id" =~ ^handoff-[a-f0-9]{32}$ ]] || { echo "::error::Invalid consumed hand-off identity."; exit 1; }
+          test "$(jq -r '.status' ../knowledge-transfer/consumed-handoff.json)" = "completed" || { echo "::error::Consumed hand-off is not completed."; exit 1; }
+          install -D ../knowledge-transfer/consumed-handoff.json "data/ingestion/operations/handoffs/$handoff_id.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           receipt="data/ingestion/operations/persistence_receipts/$GITHUB_RUN_ID.json"
           test ! -e "$receipt" || { echo "::error::Persistence receipt appeared during this run; refusing duplicate write."; exit 1; }
           mkdir -p "$(dirname "$receipt")"
           jq -n --arg run_id "$GITHUB_RUN_ID" --arg source_revision "$expected" --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg workflow "$GITHUB_WORKFLOW" '{schema_version:1,workflow_run_id:$run_id,source_state_revision:$source_revision,created_at:$created_at,workflow:$workflow}' > "$receipt"
-          git add data/ingestion/knowledge_projects.jsonl data/ingestion/knowledge_topics.jsonl data/ingestion/knowledge_links.jsonl data/ingestion/decision_candidates.jsonl data/ingestion/pattern_candidates.jsonl data/ingestion/open_questions.jsonl data/ingestion/milestones.jsonl data/ingestion/knowledge_summary.json "$receipt"
+          git add data/ingestion/knowledge_projects.jsonl data/ingestion/knowledge_topics.jsonl data/ingestion/knowledge_links.jsonl data/ingestion/decision_candidates.jsonl data/ingestion/pattern_candidates.jsonl data/ingestion/open_questions.jsonl data/ingestion/milestones.jsonl data/ingestion/knowledge_summary.json data/ingestion/operations/handoffs "$receipt"
           git commit -m "Persist knowledge snapshots and workflow receipt"
           git push origin HEAD:main
