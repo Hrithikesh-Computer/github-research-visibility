@@ -78,11 +78,16 @@ def is_identity_provider_redirect(url: str) -> bool:
 
 
 def read_page_text(page: Page) -> str:
-    """Read rendered copy when the browser has a usable document body."""
-    try:
-        return page.locator("body").inner_text(timeout=5_000).lower()
-    except Exception:
-        return ""
+    """Read visible text from the page and all embedded app frames."""
+    texts: list[str] = []
+    for frame in page.frames:
+        try:
+            value = frame.locator("body").inner_text(timeout=2_000).strip()
+        except Exception:
+            value = ""
+        if value:
+            texts.append(value)
+    return "\n".join(texts).lower()
 
 
 def has_application_login_gate(page: Page) -> bool:
@@ -123,36 +128,41 @@ def has_live_feature_lock(page: Page) -> bool:
 
 
 def wait_for_app(page: Page, app: App) -> str:
-    """Wait for visible app copy before falling back to the document title."""
+    """Wait for the app heading in the top-level page or an embedded frame."""
     pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
-    candidates = (
-        page.locator("h1").filter(has_text=pattern),
-        page.get_by_role("heading", name=pattern),
-        page.get_by_text(pattern, exact=False),
-    )
     deadline = time.monotonic() + APP_READY_TIMEOUT_MS / 1_000
-    last_error: Exception | None = None
-    for candidate in candidates:
-        remaining = max(1, int((deadline - time.monotonic()) * 1_000))
-        candidate_timeout = min(8_000, remaining)
-        try:
-            candidate.first.wait_for(
-                state="visible", timeout=candidate_timeout
-            )
-            return "heading"
-        except PlaywrightTimeoutError as exc:
-            last_error = exc
+    title_seen = False
 
-    readiness = classify_page_heading(
-        app.expected_heading,
-        page.title(),
-        read_page_text(page),
-    )
-    if readiness is not None:
-        return readiness
+    while time.monotonic() < deadline:
+        for frame in page.frames:
+            try:
+                body_text = frame.locator("body").inner_text(timeout=1_500)
+            except Exception:
+                body_text = ""
+            if pattern.search(body_text):
+                return "heading"
+
+            candidates = (
+                frame.locator("h1").filter(has_text=pattern),
+                frame.get_by_role("heading", name=pattern),
+                frame.get_by_text(pattern, exact=False),
+            )
+            for candidate in candidates:
+                try:
+                    if candidate.count() and candidate.first.is_visible():
+                        return "heading"
+                except Exception:
+                    continue
+
+        if pattern.search(page.title()):
+            title_seen = True
+        page.wait_for_timeout(500)
+
+    if title_seen:
+        return "title_only"
     raise PlaywrightTimeoutError(
         f"expected app heading was not rendered: {app.expected_heading!r}"
-    ) from last_error
+    )
 
 
 def has_legacy_app_title(page: Page, app: App) -> bool:
@@ -321,21 +331,22 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 if all(value <= MAX_DOCUMENT_OVERFLOW_PX for value in overflows.values())
                 else "responsive_overflow"
             )
+            result_status = (
+                "responsive_overflow"
+                if status == "responsive_overflow"
+                else "rendered_title_only"
+                if readiness == "title_only"
+                else status
+            )
             print(
-                f"{app.name}: {status}; "
+                f"{app.name}: {result_status}; "
                 f"desktop overflow={overflows['desktop']}px, "
                 f"mobile overflow={overflows['mobile']}px"
             )
             result: dict[str, object] = {
                 "name": app.name,
                 "url": app.url,
-                "status": (
-                    "responsive_overflow"
-                    if status == "responsive_overflow"
-                    else "rendered_title_only"
-                    if readiness == "title_only"
-                    else status
-                ),
+                "status": result_status,
                 "final_url": page.url,
                 "responsive": views,
             }
@@ -436,6 +447,7 @@ def main() -> int:
                         "responsive_overflow",
                         "access_or_deployment_unavailable",
                         "stale_deployment",
+                        "rendered_title_only",
                     }:
                         failures.append(f"{app.name}: {result['status']}")
                 except Exception as exc:  # report every failed surface in one run
