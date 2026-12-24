@@ -18,7 +18,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_PATH = ROOT / "schemas" / "engineering_handoff.schema.json"
+SCHEMA_PATH = ROOT / "schemas" / "engineering_handoff_v2.schema.json"
 HANDOFF_DIR = Path("operations") / "handoffs"
 SHA_RE = re.compile(r"^[a-fA-F0-9]{40,64}$")
 
@@ -148,14 +148,14 @@ def create_handoff(args):
         )):
             raise ValueError("retry must preserve the original input, producer and consumer")
     seed = "|".join((
-        "engineering_handoff.v1", args.handoff_type, args.producer,
+        "engineering_handoff.v2", args.handoff_type, args.producer,
         args.consumer, args.correlation_id, source_revision, payload_sha,
         str(attempt), retry_of or "",
     ))
     idempotency_key = hashlib.sha256(seed.encode("utf-8")).hexdigest()
     record = {
-        "schema_version": 1,
-        "contract_id": "engineering_handoff.v1",
+        "schema_version": 2,
+        "contract_id": "engineering_handoff.v2",
         "attempt": attempt,
         "handoff_id": "handoff-" + idempotency_key[:32],
         "correlation_id": args.correlation_id,
