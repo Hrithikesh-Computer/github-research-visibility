@@ -355,6 +355,46 @@ def validate_next(args):
         "handoff_path": str(path),
     }, sort_keys=True))
 
+
+def queue_stats(args):
+    """Report durable queue depth and age without exposing payload contents."""
+    state_dir = Path(args.state_dir)
+    operations_dir = state_dir / "operations"
+    directory = state_dir / HANDOFF_DIR
+    if state_dir.is_symlink() or operations_dir.is_symlink() or directory.is_symlink():
+        raise ValueError("state and handoff directories must not be symlinks")
+    now = utc_now()
+    counts = {}
+    pending_ages = []
+    total = 0
+    if directory.exists():
+        for path in sorted(directory.glob("*.json")):
+            if path.is_symlink():
+                raise ValueError(f"Refusing symlinked hand-off: {path.name}")
+            record = json.loads(path.read_text(encoding="utf-8"))
+            validate_schema(record)
+            if path.name != record["handoff_id"] + ".json":
+                raise ValueError(f"Hand-off filename does not match its identity: {path.name}")
+            total += 1
+            key = f'{record["consumer"]}:{record["handoff_type"]}:{record["status"]}'
+            counts[key] = counts.get(key, 0) + 1
+            if record["status"] == "proposed":
+                expires = dt.datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+                created = dt.datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
+                if expires <= now:
+                    counts["expired_proposed"] = counts.get("expired_proposed", 0) + 1
+                else:
+                    pending_ages.append(max(0, int((now - created).total_seconds())))
+    result = {
+        "valid": True,
+        "total_records": total,
+        "counts": dict(sorted(counts.items())),
+        "pending_count": len(pending_ages),
+        "oldest_pending_age_seconds": max(pending_ages) if pending_ages else None,
+        "observed_at": timestamp(now),
+    }
+    print(json.dumps(result, sort_keys=True))
+
 def transition_handoff(args):
     state_dir = Path(args.state_dir)
     if state_dir.is_symlink():
@@ -438,6 +478,9 @@ def parser():
     validate.add_argument("--expected-payload-ref")
     validate.add_argument("--expected-producer")
     validate.set_defaults(func=validate_latest)
+    stats = commands.add_parser("queue-stats")
+    stats.add_argument("--state-dir", required=True)
+    stats.set_defaults(func=queue_stats)
     next_item = commands.add_parser("validate-next")
     next_item.add_argument("--state-dir", required=True)
     next_item.add_argument("--consumer", required=True)
