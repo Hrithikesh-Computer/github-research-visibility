@@ -16,8 +16,17 @@ class EngineeringWorkflowAgeRuntimeTests(unittest.TestCase):
                 workflow = (ROOT / relative_path).read_text(encoding="utf-8")
                 self.assertEqual(workflow.count("go install filippo.io/age/cmd/...@v1.4.0"), 2)
                 self.assertEqual(workflow.count('grep -F "1.4.0"'), 2)
-                self.assertIn('go-version: "1.24.0"', workflow)
+                self.assertIn('go-version: "1.27.0"', workflow)
                 self.assertNotIn("apt-get install", workflow)
+
+    def test_operational_health_uses_native_age_without_external_plugin(self):
+        workflow = (
+            ROOT / ".github/workflows/operational-health.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("go-version: \"1.27.0\"", workflow)
+        self.assertIn("go install filippo.io/age/cmd/...@v1.4.0", workflow)
+        self.assertIn('age --decrypt --identity "$identity"', workflow)
+        self.assertNotIn("age-plugin-pq", workflow)
 
     def test_generation_checks_post_quantum_round_trip_before_work(self):
         for relative_path in WORKFLOWS:
