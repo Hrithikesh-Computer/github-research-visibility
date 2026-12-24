@@ -79,7 +79,7 @@ jobs:
           temp_dir="$(mktemp -d)"
           trap 'rm -rf "$temp_dir"' EXIT
           identity="$temp_dir/identity.txt"
-          printf '%s\\n' "$AGE_IDENTITY" > "$identity"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
           chmod 600 "$identity"
           printf '%s' "age post-quantum round-trip verification" > "$temp_dir/plain.txt"
           age --encrypt --recipient "$AGE_RECIPIENT" --output "$temp_dir/probe.age" "$temp_dir/plain.txt"
@@ -238,7 +238,7 @@ jobs:
           set -euo pipefail
           test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
           identity="$RUNNER_TEMP/state-artifact-identity.txt"
-          printf '%s\\n' "$AGE_IDENTITY" > "$identity"
+          printf '%s\n' "$AGE_IDENTITY" > "$identity"
           chmod 600 "$identity"
           age --decrypt --identity "$identity" --output "$RUNNER_TEMP/analysis-transfer.tar.gz" encrypted-transfer/analysis-transfer.tar.gz.age
           if tar -tzf "$RUNNER_TEMP/analysis-transfer.tar.gz" | grep -Eq '(^/|(^|/)\\.\\.(/|$))'; then
