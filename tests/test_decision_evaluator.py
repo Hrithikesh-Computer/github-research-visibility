@@ -56,6 +56,19 @@ class DecisionEvaluatorTests(unittest.TestCase):
         self.assertEqual(result["selections"]["most_experimental"], "experiment")
         self.assertEqual(result["ranking"][0]["evidence_ids"], ["evidence-balanced"])
 
+
+    def test_evidence_references_can_be_validated_against_a_ledger(self):
+        result = evaluator.evaluate(
+            self.payload,
+            "2026-12-24T00:00:00Z",
+            known_evidence_ids={f"evidence-{item['option_id']}" for item in self.payload["options"]},
+        )
+        self.assertTrue(any("All evidence IDs were found" in item for item in result["caveats"]))
+
+    def test_unknown_evidence_reference_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "unknown evidence IDs"):
+            evaluator.evaluate(self.payload, known_evidence_ids={"evidence-balanced"})
+
     def test_result_is_proposal_only_and_human_owned(self):
         result = evaluator.evaluate(self.payload, "2026-12-24T00:00:00Z")
         self.assertEqual(result["decision_owner"], "human")
