@@ -29,7 +29,11 @@ class MultiWorkflowPersistenceIdempotencyTests(unittest.TestCase):
                 persistence = workflow.split("  persist-", 1)[1]
                 self.assertIn("if: steps.receipt.outputs.skip != 'true'", persistence)
                 self.assertIn("source_state_revision", persistence)
-                self.assertIn('git add "$receipt"', persistence)
+                staging_commands = [line.strip() for line in persistence.splitlines() if line.strip().startswith("git add ")]
+                self.assertTrue(
+                    any("data/ingestion/" in line and ("-A" in line or '"$receipt"' in line) for line in staging_commands),
+                    f"{name} must stage the receipt together with ingestion state",
+                )
                 self.assertIn("git push origin HEAD:main", persistence)
                 self.assertNotIn("push --force", persistence)
 
