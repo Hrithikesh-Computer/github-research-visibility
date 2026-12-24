@@ -51,11 +51,21 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install dependencies and age
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Set up Go for native post-quantum age support
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: "1.27.0"
+          cache: false
+
+      - name: Install pinned age CLI
         run: |
-          python -m pip install --disable-pip-version-check -r requirements.txt
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends age
+          go install filippo.io/age/cmd/...@v1.4.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          age --version
 
       - name: Validate source and run tests
         run: |
@@ -120,14 +130,25 @@ jobs:
           name: encrypted-living-portfolio-state
           path: encrypted-portfolio-transfer
 
+      - name: Set up Go for native post-quantum age support
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: "1.27.0"
+          cache: false
+
+      - name: Install pinned age CLI
+        run: |
+          go install filippo.io/age/cmd/...@v1.4.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          age --version
+
       - name: Decrypt and validate portfolio artifact
         env:
           AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           set -euo pipefail
           test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends age
           identity="$RUNNER_TEMP/state-artifact-identity.txt"
           printf '%s\n' "$AGE_IDENTITY" > "$identity"
           chmod 600 "$identity"
