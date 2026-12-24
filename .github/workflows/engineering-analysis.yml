@@ -87,7 +87,7 @@ jobs:
           echo "lease_generation=$(echo "$result" | jq -r '.lease_generation // empty')" >> "$GITHUB_OUTPUT"
 
       - name: Analyze next queued evidence hand-off
-        if: steps.handoff.outputs.has_work == 'true' || steps.handoff.outputs.state_changed == 'true'
+        if: steps.handoff.outputs.has_work == 'true'
         env:
           HANDOFF_ID: ${{ steps.handoff.outputs.handoff_id }}
           LEASE_GENERATION: ${{ steps.handoff.outputs.lease_generation }}
