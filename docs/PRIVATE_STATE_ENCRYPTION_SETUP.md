@@ -70,7 +70,7 @@ The private identity is used only in the runner to decrypt the matching encrypte
 
 ## Current operational finding
 
-The scheduled ingestion, analysis, knowledge and portfolio workflows have recently stopped at the preflight check because `STATE_ARTIFACT_AGE_RECIPIENT` is not configured. This is a GitHub repository configuration task; code cannot safely manufacture or recover the user's private encryption identity.
+The repository variable `STATE_ARTIFACT_AGE_RECIPIENT` and matching `STATE_ARTIFACT_AGE_IDENTITY` secret were configured during the December 24, 2026 setup. This confirms the operator supplied both settings, but repository secrets cannot be inspected through the audit connection and configuration alone does not prove a runner can decrypt an artifact. Complete the private-state authentication smoke test, then verify a scheduled ingestion run reaches the encryption, decryption and persistence stages. If a run fails at preflight, recheck both settings without exposing their values.
 
 
 ## Windows automated setup
