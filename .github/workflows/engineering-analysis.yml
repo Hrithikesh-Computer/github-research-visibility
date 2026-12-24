@@ -2,7 +2,7 @@ name: Engineering evidence analysis
 
 on:
   schedule:
-    - cron: "30 5 * * *" # 11:00 AM Asia/Kolkata; after repository ingestion
+    - cron: "43 */6 * * *" # 30 minutes after each six-hour ingestion slot
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   generate-analysis:
+    outputs:
+      has_work: ${{ steps.handoff.outputs.has_work }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -62,17 +64,24 @@ jobs:
           python -m py_compile scripts/analyze_engineering_changes.py scripts/engineering_handoffs.py
           python -m unittest discover -s tests -v
 
-      - name: Validate ingestion hand-off
-        run: >-
-          python scripts/engineering_handoffs.py validate-latest
-          --state-dir ingestion-state/data/ingestion
-          --consumer engineering-analysis
-          --handoff-type evidence
-          --expected-payload-ref events.jsonl
-          --expected-producer github-ingestion
+      - name: Select oldest pending ingestion hand-off
+        id: handoff
+        run: |
+          set -euo pipefail
+          result="$(python scripts/engineering_handoffs.py validate-next \
+            --state-dir ingestion-state/data/ingestion \
+            --consumer engineering-analysis \
+            --handoff-type evidence \
+            --expected-payload-ref events.jsonl \
+            --expected-producer github-ingestion)"
+          echo "$result"
+          echo "has_work=$(echo "$result" | jq -r '.has_work')" >> "$GITHUB_OUTPUT"
+          echo "handoff_id=$(echo "$result" | jq -r '.handoff_id // empty')" >> "$GITHUB_OUTPUT"
 
-      - name: Analyze unprocessed source events
+      - name: Analyze next queued evidence hand-off
+        if: steps.handoff.outputs.has_work == 'true'
         env:
+          HANDOFF_ID: ${{ steps.handoff.outputs.handoff_id }}
           GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
           GITHUB_API_MAX_ATTEMPTS: "4"
           GITHUB_API_TIMEOUT: "30"
@@ -80,6 +89,11 @@ jobs:
           ANALYSIS_MAX_EVENTS: "20"
         run: |
           set -euo pipefail
+          python scripts/engineering_handoffs.py transition \
+            --state-dir ingestion-state/data/ingestion \
+            --handoff-id "$HANDOFF_ID" \
+            --expected-status proposed \
+            --to-status accepted
           python scripts/analyze_engineering_changes.py --state-dir ingestion-state/data/ingestion --max-events 20
           test -f ingestion-state/data/ingestion/engineering_changes.jsonl || : > ingestion-state/data/ingestion/engineering_changes.jsonl
           python scripts/engineering_handoffs.py create \
@@ -92,8 +106,14 @@ jobs:
             --correlation-id "$GITHUB_RUN_ID" \
             --ttl-hours 36 \
             --include-all-evidence
+          python scripts/engineering_handoffs.py transition \
+            --state-dir ingestion-state/data/ingestion \
+            --handoff-id "$HANDOFF_ID" \
+            --expected-status accepted \
+            --to-status completed
 
       - name: Package encrypted analysis state
+        if: steps.handoff.outputs.has_work == 'true'
         env:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
@@ -107,6 +127,7 @@ jobs:
           age --encrypt --recipient "$AGE_RECIPIENT" --output analysis-transfer.tar.gz.age analysis-transfer.tar.gz
 
       - name: Upload encrypted analysis state only
+        if: steps.handoff.outputs.has_work == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: encrypted-engineering-analysis-state
@@ -116,6 +137,7 @@ jobs:
 
   persist-analysis:
     needs: generate-analysis
+    if: needs.generate-analysis.outputs.has_work == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
