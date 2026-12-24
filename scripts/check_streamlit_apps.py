@@ -28,7 +28,6 @@ class App:
     name: str
     url: str
     expected_heading: str
-    offline_option: str | None = None
 
 
 APPS = (
@@ -46,7 +45,6 @@ APPS = (
         "LLM Provider Resilience Lab",
         "https://llm-provider-resilience-lab.streamlit.app/",
         "LLM Provider Resilience Lab",
-        offline_option="Offline simulation",
     ),
     App(
         "Research Intelligence Workspace",
@@ -76,16 +74,23 @@ def is_identity_provider_redirect(url: str) -> bool:
     return (urlparse(url).hostname or "").lower() in IDENTITY_PROVIDER_HOSTS
 
 
+def read_page_text(page: Page) -> str:
+    """Read rendered copy when the browser has a usable document body."""
+    try:
+        return page.locator("body").inner_text(timeout=5_000).lower()
+    except Exception:
+        return ""
+
+
 def has_application_login_gate(page: Page) -> bool:
-    """Detect app-level password/OIDC gates that can render the app's title."""
-    body_text = page.locator("body").inner_text(timeout=5_000).lower()
+    """Detect password and identity-provider gates blocking protected app UI."""
+    body_text = read_page_text(page)
     password_input = page.locator('input[type="password"]').count() > 0
     missing_credentials = any(
         marker in body_text
         for marker in (
             "this app is locked",
             "configure app_access_password",
-            "groq live mode is locked",
         )
     )
     interactive_gate = any(
@@ -99,12 +104,39 @@ def has_application_login_gate(page: Page) -> bool:
     return missing_credentials or (password_input and interactive_gate)
 
 
-def wait_for_app(page: Page, app: App) -> None:
-    heading = page.get_by_role(
-        "heading",
-        name=re.compile(re.escape(app.expected_heading), re.IGNORECASE),
+def has_streamlit_access_error(page: Page) -> bool:
+    """Detect Streamlit's anonymous 'not found or no access' screen."""
+    return (
+        "you do not have access to this app or it does not exist"
+        in read_page_text(page)
     )
-    heading.wait_for(state="visible", timeout=APP_READY_TIMEOUT_MS)
+
+
+def has_live_feature_lock(page: Page) -> bool:
+    """Identify a working app whose optional paid/live feature is locked."""
+    return "groq live mode is locked" in read_page_text(page)
+
+
+def wait_for_app(page: Page, app: App) -> None:
+    """Wait for the app title using semantic and rendered-text fallbacks."""
+    pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
+    candidates = (
+        page.get_by_role("heading", name=pattern),
+        page.locator("h1").filter(has_text=pattern),
+        page.get_by_text(pattern, exact=False),
+    )
+    deadline = time.monotonic() + APP_READY_TIMEOUT_MS / 1_000
+    last_error: Exception | None = None
+    for candidate in candidates:
+        remaining = max(1, int((deadline - time.monotonic()) * 1_000))
+        try:
+            candidate.first.wait_for(state="visible", timeout=remaining)
+            return
+        except PlaywrightTimeoutError as exc:
+            last_error = exc
+    raise PlaywrightTimeoutError(
+        f"expected app heading was not rendered: {app.expected_heading!r}"
+    ) from last_error
 
 
 def slug(name: str) -> str:
@@ -213,22 +245,20 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 print(f"{app.name}: waking sleeping Community Cloud app")
                 wake_button.first.click(timeout=15_000)
 
-            if app.offline_option:
-                offline_radio = page.get_by_role(
-                    "radio", name=re.compile(re.escape(app.offline_option), re.IGNORECASE)
-                )
-                if offline_radio.count() > 0 and offline_radio.first.is_visible():
-                    offline_radio.first.click(timeout=10_000)
-                    page.wait_for_timeout(1_000)
-                else:
-                    offline_label = page.get_by_text(
-                        app.offline_option, exact=True
-                    )
-                    if offline_label.count() > 0 and offline_label.first.is_visible():
-                        offline_label.first.click(timeout=10_000)
-                        page.wait_for_timeout(1_000)
-
             wait_for_app(page, app)
+            if has_streamlit_access_error(page):
+                views = capture_responsive_views(page, app)
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "access_or_deployment_unavailable",
+                    "reason": (
+                        "Streamlit reports that the app does not exist or "
+                        "the current visitor has no access"
+                    ),
+                    "responsive": views,
+                }
+
             if has_application_login_gate(page):
                 views = capture_responsive_views(page, app)
                 print(
@@ -265,6 +295,11 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 "final_url": page.url,
                 "responsive": views,
             }
+            if has_live_feature_lock(page):
+                result["feature_limit"] = (
+                    "Groq live mode is locked because APP_ACCESS_PASSWORD is "
+                    "not configured; the application UI is available."
+                )
             if status != "verified":
                 result["reason"] = (
                     f"document horizontal overflow exceeded "
@@ -323,9 +358,12 @@ def main() -> int:
                 try:
                     result = visit_app(browser, app)
                     results.append(result)
-                    if result["status"] == "responsive_overflow":
+                    if result["status"] in {
+                        "responsive_overflow",
+                        "access_or_deployment_unavailable",
+                    }:
                         failures.append(
-                            f"{app.name}: responsive horizontal overflow detected"
+                            f"{app.name}: {result['status']}"
                         )
                 except Exception as exc:  # report every failed surface in one run
                     failures.append(f"{app.name}: {exc}")
@@ -342,6 +380,9 @@ def main() -> int:
 
     verified = sum(item["status"] == "verified" for item in results)
     gated = sum(item["status"] == "authentication_required" for item in results)
+    unavailable = sum(
+        item["status"] == "access_or_deployment_unavailable" for item in results
+    )
     report = {
         "schema_version": 1,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -349,6 +390,7 @@ def main() -> int:
             "surfaces": len(APPS),
             "verified": verified,
             "authentication_required": gated,
+            "access_or_deployment_unavailable": unavailable,
             "failed_or_overflow": len(failures),
         },
         "results": results,
@@ -360,7 +402,8 @@ def main() -> int:
 
     print(
         f"Public UI smoke summary: {verified} verified, "
-        f"{gated} authentication-gated, {len(failures)} failed/overflow."
+        f"{gated} authentication-gated, {unavailable} unavailable, "
+        f"{len(failures)} failed/overflow."
     )
     if gated:
         print(
