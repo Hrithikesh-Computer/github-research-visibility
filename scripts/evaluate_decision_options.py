@@ -123,6 +123,7 @@ def evaluate(payload, evaluated_at=None):
                 "overall_score": row["overall_score"],
                 "risk_score": row["risk_score"],
                 "experimentation_value": row["experimentation_value"],
+                "evidence_ids": next(option["evidence_ids"] for option in options if option["option_id"] == row["option_id"]),
             }
             for row in best
         ],
