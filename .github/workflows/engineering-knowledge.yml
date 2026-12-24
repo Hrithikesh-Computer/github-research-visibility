@@ -70,6 +70,7 @@ jobs:
           --consumer engineering-knowledge
           --handoff-type analysis
           --expected-payload-ref engineering_changes.jsonl
+          --expected-producer engineering-analysis
 
       - name: Build evidence-linked knowledge snapshots
         env:
