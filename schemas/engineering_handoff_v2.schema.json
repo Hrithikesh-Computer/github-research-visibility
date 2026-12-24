@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hrithikesh-Computer/github-research-visibility/blob/main/schemas/engineering_handoff_v2.schema.json",
+  "title": "EngineeringHandoffV2",
+  "description": "Version 2 persisted engineering-stage hand-off with source revision, payload integrity, and retry lineage. It carries data and proposals, not execution authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_id",
+    "handoff_id",
+    "correlation_id",
+    "idempotency_key",
+    "handoff_type",
+    "producer",
+    "consumer",
+    "created_at",
+    "status",
+    "authority_ceiling",
+    "approval_required",
+    "evidence_ids",
+    "payload_ref",
+    "expires_at",
+    "source_state_revision",
+    "payload_sha256",
+    "attempt"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "contract_id": {
+      "const": "engineering_handoff.v2"
+    },
+    "handoff_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "handoff_type": {
+      "enum": [
+        "discovery",
+        "evidence",
+        "analysis",
+        "knowledge",
+        "experiment_proposal",
+        "decision_proposal"
+      ]
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "consumer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "accepted",
+        "rejected",
+        "expired",
+        "cancelled",
+        "completed",
+        "failed"
+      ]
+    },
+    "authority_ceiling": {
+      "enum": [
+        "L0_observe",
+        "L1_analyse",
+        "L2_propose"
+      ]
+    },
+    "approval_required": {
+      "type": "boolean",
+      "description": "True only when the hand-off proposes an operation that requires a separate human approval; routine evidence and analysis data may be consumed without approval."
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "payload_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payload_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "policy_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "notes": {
+      "type": "string"
+    },
+    "source_state_revision": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{40,64}$",
+      "description": "Git revision of the durable state snapshot from which the payload was produced."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Attempt number within a hand-off retry lineage; retries are new records."
+    },
+    "retry_of": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Previous failed hand-off identifier, when this record is a retry."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "failure_code": {
+      "enum": [
+        "validation_failed",
+        "source_unavailable",
+        "stale_state",
+        "timeout",
+        "consumer_error",
+        "cancelled",
+        "unknown"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "attempt": {
+            "minimum": 2
+          }
+        },
+        "required": [
+          "attempt"
+        ]
+      },
+      "then": {
+        "required": [
+          "retry_of"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "retry_of"
+        ]
+      },
+      "then": {
+        "properties": {
+          "attempt": {
+            "minimum": 2
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "failure_code"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "completed"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "completed_at"
+        ]
+      }
+    }
+  ]
+}
