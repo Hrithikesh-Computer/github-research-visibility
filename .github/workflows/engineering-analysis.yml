@@ -16,6 +16,7 @@ jobs:
   generate-analysis:
     outputs:
       has_work: ${{ steps.handoff.outputs.has_work }}
+      state_changed: ${{ steps.handoff.outputs.state_changed }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -71,20 +72,25 @@ jobs:
         id: handoff
         run: |
           set -euo pipefail
-          result="$(python scripts/engineering_handoffs.py validate-next \
+          result="$(python scripts/engineering_handoffs.py claim-next \
             --state-dir ingestion-state/data/ingestion \
             --consumer engineering-analysis \
             --handoff-type evidence \
             --expected-payload-ref events.jsonl \
-            --expected-producer github-ingestion)"
+            --expected-producer github-ingestion \
+            --lease-owner "$GITHUB_RUN_ID" \
+            --lease-seconds 3600)"
           echo "$result"
           echo "has_work=$(echo "$result" | jq -r '.has_work')" >> "$GITHUB_OUTPUT"
+          echo "state_changed=$(echo "$result" | jq -r '.state_changed // false')" >> "$GITHUB_OUTPUT"
           echo "handoff_id=$(echo "$result" | jq -r '.handoff_id // empty')" >> "$GITHUB_OUTPUT"
+          echo "lease_generation=$(echo "$result" | jq -r '.lease_generation // empty')" >> "$GITHUB_OUTPUT"
 
       - name: Analyze next queued evidence hand-off
         if: steps.handoff.outputs.has_work == 'true'
         env:
           HANDOFF_ID: ${{ steps.handoff.outputs.handoff_id }}
+          LEASE_GENERATION: ${{ steps.handoff.outputs.lease_generation }}
           GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.REPOSITORY_READ_TOKEN }}
           GITHUB_API_MAX_ATTEMPTS: "4"
           GITHUB_API_TIMEOUT: "30"
@@ -97,11 +103,6 @@ jobs:
           pending="$(jq -r '.events_pending' ingestion-state/data/ingestion/analysis_summary.json)"
           echo "Unprocessed events remaining: $pending"
           if [ "$pending" -eq 0 ]; then
-            python scripts/engineering_handoffs.py transition \
-              --state-dir ingestion-state/data/ingestion \
-              --handoff-id "$HANDOFF_ID" \
-              --expected-status proposed \
-              --to-status accepted
             python scripts/engineering_handoffs.py create \
               --state-dir ingestion-state/data/ingestion \
               --handoff-type analysis \
@@ -116,13 +117,15 @@ jobs:
               --state-dir ingestion-state/data/ingestion \
               --handoff-id "$HANDOFF_ID" \
               --expected-status accepted \
-              --to-status completed
+              --to-status completed \
+              --lease-owner "$GITHUB_RUN_ID" \
+              --lease-generation "$LEASE_GENERATION"
           else
-            echo "Batch limit reached; persist partial analysis and leave the evidence hand-off proposed for the next scheduled run."
+            echo "Batch limit reached; persist partial analysis with its active lease for recovery after lease expiry."
           fi
 
       - name: Package encrypted analysis state
-        if: steps.handoff.outputs.has_work == 'true'
+        if: steps.handoff.outputs.has_work == 'true' || steps.handoff.outputs.state_changed == 'true'
         env:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
@@ -136,7 +139,7 @@ jobs:
           age --encrypt --recipient "$AGE_RECIPIENT" --output analysis-transfer.tar.gz.age analysis-transfer.tar.gz
 
       - name: Upload encrypted analysis state only
-        if: steps.handoff.outputs.has_work == 'true'
+        if: steps.handoff.outputs.has_work == 'true' || steps.handoff.outputs.state_changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: encrypted-engineering-analysis-state
@@ -146,7 +149,7 @@ jobs:
 
   persist-analysis:
     needs: generate-analysis
-    if: needs.generate-analysis.outputs.has_work == 'true'
+    if: needs.generate-analysis.outputs.has_work == 'true' || needs.generate-analysis.outputs.state_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

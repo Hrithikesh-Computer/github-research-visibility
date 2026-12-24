@@ -17,6 +17,7 @@ jobs:
   build-knowledge:
     outputs:
       has_work: ${{ steps.handoff.outputs.has_work }}
+      state_changed: ${{ steps.handoff.outputs.state_changed }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -76,27 +77,27 @@ jobs:
         id: handoff
         run: |
           set -euo pipefail
-          result="$(python scripts/engineering_handoffs.py validate-next \
+          result="$(python scripts/engineering_handoffs.py claim-next \
             --state-dir ingestion-state/data/ingestion \
             --consumer engineering-knowledge \
             --handoff-type analysis \
             --expected-payload-ref engineering_changes.jsonl \
-            --expected-producer engineering-analysis)"
+            --expected-producer engineering-analysis \
+            --lease-owner "$GITHUB_RUN_ID" \
+            --lease-seconds 3600)"
           echo "$result"
           echo "has_work=$(echo "$result" | jq -r '.has_work')" >> "$GITHUB_OUTPUT"
+          echo "state_changed=$(echo "$result" | jq -r '.state_changed // false')" >> "$GITHUB_OUTPUT"
           echo "handoff_id=$(echo "$result" | jq -r '.handoff_id // empty')" >> "$GITHUB_OUTPUT"
+          echo "lease_generation=$(echo "$result" | jq -r '.lease_generation // empty')" >> "$GITHUB_OUTPUT"
 
       - name: Build next queued knowledge snapshot
         if: steps.handoff.outputs.has_work == 'true'
         env:
           HANDOFF_ID: ${{ steps.handoff.outputs.handoff_id }}
+          LEASE_GENERATION: ${{ steps.handoff.outputs.lease_generation }}
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
         run: |
-          python scripts/engineering_handoffs.py transition \
-            --state-dir ingestion-state/data/ingestion \
-            --handoff-id "$HANDOFF_ID" \
-            --expected-status proposed \
-            --to-status accepted
           python scripts/build_engineering_knowledge.py \
             --config config/knowledge_map.json \
             --state-dir ingestion-state/data/ingestion \
@@ -105,11 +106,13 @@ jobs:
             --state-dir ingestion-state/data/ingestion \
             --handoff-id "$HANDOFF_ID" \
             --expected-status accepted \
-            --to-status completed
+            --to-status completed \
+            --lease-owner "$GITHUB_RUN_ID" \
+            --lease-generation "$LEASE_GENERATION"
           cp "ingestion-state/data/ingestion/operations/handoffs/$HANDOFF_ID.json" generated-knowledge/consumed-handoff.json
 
       - name: Encrypt private knowledge state for artifact transfer
-        if: steps.handoff.outputs.has_work == 'true'
+        if: steps.handoff.outputs.has_work == 'true' || steps.handoff.outputs.state_changed == 'true'
         env:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
@@ -120,7 +123,7 @@ jobs:
           age --encrypt --recipient "$AGE_RECIPIENT" --output knowledge-state.tar.gz.age knowledge-state.tar.gz
 
       - name: Upload encrypted knowledge state only
-        if: steps.handoff.outputs.has_work == 'true'
+        if: steps.handoff.outputs.has_work == 'true' || steps.handoff.outputs.state_changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: encrypted-engineering-knowledge-state
@@ -130,7 +133,7 @@ jobs:
 
   persist-knowledge:
     needs: build-knowledge
-    if: needs.build-knowledge.outputs.has_work == 'true'
+    if: needs.build-knowledge.outputs.has_work == 'true' || needs.build-knowledge.outputs.state_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
