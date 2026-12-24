@@ -23,7 +23,7 @@ A failed record is not automatically retried forever. Retry creation is explicit
 
 ## Scheduling
 
-Ingestion remains scheduled every six hours. Analysis and knowledge stages are staggered after ingestion and process the oldest outstanding hand-off. If a scheduled invocation is skipped or a concurrency pending slot is replaced, the hand-off remains in private state for a later run. Queue depth and age must be monitored before claiming the pipeline is caught up.
+Ingestion remains scheduled every six hours. Analysis and knowledge stages are staggered after ingestion and process the oldest outstanding hand-off. If a scheduled invocation is skipped or a concurrency pending slot is replaced, the hand-off remains in private state for a later run. Each consumer logs queue depth, status counts, and the age of the oldest non-expired pending item before processing. Queue depth and age must be monitored before claiming the pipeline is caught up.
 
 ## Limits
 
