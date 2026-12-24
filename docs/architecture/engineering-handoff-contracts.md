@@ -14,7 +14,7 @@ Each hand-off carries:
 - type, timestamps, expiry, and lifecycle status;
 - an authority ceiling limited to observation, analysis, or proposal;
 - evidence identifiers and a payload reference;
-- an optional payload digest and policy reference.
+- a required payload SHA-256 digest, source-state Git revision, and policy reference.
 
 ## Authority boundary
 
@@ -24,6 +24,10 @@ A consumer must treat the payload as untrusted data and independently validate i
 
 Existing schema versions are registered without rewriting or migrating their records. Breaking changes require a new contract identifier/version. Unknown identifiers or versions must fail closed.
 
+## Stage integration
+
+The scheduled ingestion stage emits an evidence hand-off for engineering analysis. Analysis validates the hand-off, verifies the payload digest and evidence lineage, then emits an analysis hand-off for knowledge generation. Knowledge generation validates that hand-off before consuming the engineering-change snapshot. Hand-offs are persisted under the private state repository's `data/ingestion/operations/handoffs/` path and travel only inside the encrypted state artifact. A hand-off is tied to the source-state Git revision and payload digest; correlation and idempotency identifiers make retries of the same workflow run stable.
+
 ## Current limitation
 
-This establishes the contract boundary only. It does not yet implement a central state writer, durable delivery queue, cross-workflow dispatch, or exactly-once processing. GitHub Actions concurrency is not treated as a durable queue. The GDI enforcement integration remains pending authoritative governance material.
+This does not implement a central state writer, durable delivery queue, cross-repository dispatch, or exactly-once processing. GitHub Actions concurrency is not treated as a durable queue. The GDI enforcement integration remains pending authoritative governance material.
