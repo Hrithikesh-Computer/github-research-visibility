@@ -71,3 +71,8 @@ The private identity is used only in the runner to decrypt the matching encrypte
 ## Current operational finding
 
 The scheduled ingestion, analysis, knowledge and portfolio workflows have recently stopped at the preflight check because `STATE_ARTIFACT_AGE_RECIPIENT` is not configured. This is a GitHub repository configuration task; code cannot safely manufacture or recover the user's private encryption identity.
+
+
+## Windows automated setup
+
+Use the [secure local encryption bootstrap](SECURE_LOCAL_ENCRYPTION_BOOTSTRAP.md) to generate or reuse an age identity locally and configure the Actions secret and variable through GitHub CLI. The private identity is not displayed or committed.
