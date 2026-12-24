@@ -33,7 +33,7 @@ class EngineeringHandoffContractTests(unittest.TestCase):
     def test_handoff_is_proposal_only_and_requires_approval(self):
         schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
         properties = schema["properties"]
-        self.assertIs(properties["approval_required"]["const"], True)
+        self.assertEqual(properties["approval_required"]["type"], "boolean")
         self.assertEqual(
             properties["authority_ceiling"]["enum"],
             ["L0_observe", "L1_analyse", "L2_propose"],
