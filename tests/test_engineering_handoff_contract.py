@@ -25,13 +25,16 @@ class EngineeringHandoffContractTests(unittest.TestCase):
             "approval_record.schema.json": 1,
             "approval_event.schema.json": 1,
             "github_event.schema.json": 1,
+            "engineering_handoff.schema.json": 1,
+            "engineering_handoff_v2.schema.json": 2,
         }
         for filename, version in expected.items():
             schema = json.loads((SCHEMAS / filename).read_text(encoding="utf-8"))
             self.assertEqual(schema["properties"]["schema_version"]["const"], version)
 
-    def test_handoff_is_proposal_only_and_requires_approval(self):
-        schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
+    def test_handoff_is_proposal_only_with_explicit_approval_flag(self):
+        schema = json.loads((SCHEMAS / "engineering_handoff_v2.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(schema["properties"]["contract_id"]["const"], "engineering_handoff.v2")
         properties = schema["properties"]
         self.assertEqual(properties["approval_required"]["type"], "boolean")
         self.assertEqual(
@@ -43,12 +46,12 @@ class EngineeringHandoffContractTests(unittest.TestCase):
         self.assertNotIn("execution_request", properties["handoff_type"]["enum"])
 
     def test_handoff_requires_idempotency_and_evidence_provenance(self):
-        schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
+        schema = json.loads((SCHEMAS / "engineering_handoff_v2.schema.json").read_text(encoding="utf-8"))
         required = set(schema["required"])
-        self.assertTrue({"handoff_id", "correlation_id", "idempotency_key", "evidence_ids", "payload_ref", "expires_at"} <= required)
+        self.assertTrue({"handoff_id", "correlation_id", "idempotency_key", "evidence_ids", "payload_ref", "expires_at", "source_state_revision", "payload_sha256", "attempt"} <= required)
 
     def test_handoff_schema_is_closed_and_draft_2020_12(self):
-        schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
+        schema = json.loads((SCHEMAS / "engineering_handoff_v2.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
         self.assertIs(schema["additionalProperties"], False)
 

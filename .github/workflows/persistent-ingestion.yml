@@ -85,6 +85,16 @@ jobs:
             --repository-config config/repositories.json \
             --output data/ingestion/operations/recovery_drill.json
 
+          python scripts/engineering_handoffs.py create \
+            --state-dir data/ingestion \
+            --handoff-type evidence \
+            --producer github-ingestion \
+            --consumer engineering-analysis \
+            --payload-ref events.jsonl \
+            --source-state-revision "$(git -C state-checkout rev-parse HEAD)" \
+            --correlation-id "$GITHUB_RUN_ID" \
+            --ttl-hours 36
+
       - name: Package encrypted ingestion state
         env:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
