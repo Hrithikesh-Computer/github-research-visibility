@@ -73,7 +73,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.GITHUB_REPOSITORY_READ_TOKEN }}
+          GITHUB_REPOSITORY_READ_TOKEN: ${{ secrets.REPOSITORY_READ_TOKEN }}
           INGESTION_STATE_DIR: data/ingestion
           ANALYSIS_MAX_EVENTS: ${{ inputs.max_events || '20' }}
         run: |
