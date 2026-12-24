@@ -2,7 +2,7 @@ name: Engineering knowledge graph
 
 on:
   schedule:
-    - cron: "0 6 * * *" # 11:30 AM Asia/Kolkata; after evidence analysis
+    - cron: "13 1-23/6 * * *" # 30 minutes after each six-hour analysis slot
   workflow_dispatch:
 
 permissions:
@@ -15,6 +15,8 @@ concurrency:
 
 jobs:
   build-knowledge:
+    outputs:
+      has_work: ${{ steps.handoff.outputs.has_work }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -67,25 +69,43 @@ jobs:
       - name: Prepare knowledge output directory
         run: mkdir -p generated-knowledge
 
-      - name: Validate analysis hand-off
-        run: >-
-          python scripts/engineering_handoffs.py validate-latest
-          --state-dir ingestion-state/data/ingestion
-          --consumer engineering-knowledge
-          --handoff-type analysis
-          --expected-payload-ref engineering_changes.jsonl
-          --expected-producer engineering-analysis
+      - name: Select oldest pending analysis hand-off
+        id: handoff
+        run: |
+          set -euo pipefail
+          result="$(python scripts/engineering_handoffs.py validate-next \
+            --state-dir ingestion-state/data/ingestion \
+            --consumer engineering-knowledge \
+            --handoff-type analysis \
+            --expected-payload-ref engineering_changes.jsonl \
+            --expected-producer engineering-analysis)"
+          echo "$result"
+          echo "has_work=$(echo "$result" | jq -r '.has_work')" >> "$GITHUB_OUTPUT"
+          echo "handoff_id=$(echo "$result" | jq -r '.handoff_id // empty')" >> "$GITHUB_OUTPUT"
 
-      - name: Build evidence-linked knowledge snapshots
+      - name: Build next queued knowledge snapshot
+        if: steps.handoff.outputs.has_work == 'true'
         env:
+          HANDOFF_ID: ${{ steps.handoff.outputs.handoff_id }}
           INGESTION_STATE_DIR: ingestion-state/data/ingestion
         run: |
+          python scripts/engineering_handoffs.py transition \
+            --state-dir ingestion-state/data/ingestion \
+            --handoff-id "$HANDOFF_ID" \
+            --expected-status proposed \
+            --to-status accepted
           python scripts/build_engineering_knowledge.py \
             --config config/knowledge_map.json \
             --state-dir ingestion-state/data/ingestion \
             --output-dir generated-knowledge
+          python scripts/engineering_handoffs.py transition \
+            --state-dir ingestion-state/data/ingestion \
+            --handoff-id "$HANDOFF_ID" \
+            --expected-status accepted \
+            --to-status completed
 
       - name: Encrypt private knowledge state for artifact transfer
+        if: steps.handoff.outputs.has_work == 'true'
         env:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
@@ -96,6 +116,7 @@ jobs:
           age --encrypt --recipient "$AGE_RECIPIENT" --output knowledge-state.tar.gz.age knowledge-state.tar.gz
 
       - name: Upload encrypted knowledge state only
+        if: steps.handoff.outputs.has_work == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: encrypted-engineering-knowledge-state
@@ -105,6 +126,7 @@ jobs:
 
   persist-knowledge:
     needs: build-knowledge
+    if: needs.build-knowledge.outputs.has_work == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
