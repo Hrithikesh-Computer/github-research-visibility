@@ -93,7 +93,7 @@ def validate_schema(record):
     if errors:
         first = errors[0]
         location = "/".join(str(item) for item in first.path) or "<root>"
-        raise ValueError(f"engineering_handoff.v1 invalid at {location}: {first.message}")
+        raise ValueError(f"{record.get('contract_id', 'engineering_handoff')} invalid at {location}: {first.message}")
 
 
 def evidence_ids(state_dir):
