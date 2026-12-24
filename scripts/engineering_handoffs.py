@@ -175,7 +175,10 @@ def create_handoff(args):
 
 def validate_latest(args):
     state_dir = Path(args.state_dir)
+    operations_dir = state_dir / "operations"
     directory = state_dir / HANDOFF_DIR
+    if state_dir.is_symlink() or operations_dir.is_symlink():
+        raise ValueError("state and operations directories must not be symlinks")
     if directory.is_symlink():
         raise ValueError("handoff directory must not be a symlink")
     if not directory.exists():
@@ -202,6 +205,8 @@ def validate_latest(args):
         raise ValueError(f"Latest matching hand-off expired: {record['handoff_id']}")
     if record["status"] not in ("proposed", "accepted", "completed"):
         raise ValueError(f"Latest matching hand-off is not consumable: {record['status']}")
+    if args.expected_producer and record["producer"] != args.expected_producer:
+        raise ValueError("Hand-off producer does not match this consumer's trusted stage")
     payload = safe_file(state_dir, record["payload_ref"])
     if digest(payload) != record["payload_sha256"]:
         raise ValueError(f"Payload digest mismatch: {record['payload_ref']}")
@@ -249,6 +254,7 @@ def parser():
     validate.add_argument("--consumer", required=True)
     validate.add_argument("--handoff-type", required=True, choices=("evidence", "analysis", "knowledge"))
     validate.add_argument("--expected-payload-ref")
+    validate.add_argument("--expected-producer")
     validate.set_defaults(func=validate_latest)
     return root
 
