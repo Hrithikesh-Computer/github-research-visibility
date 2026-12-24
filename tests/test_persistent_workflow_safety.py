@@ -48,6 +48,21 @@ class PersistentWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("ref: main", self.workflow)
         self.assertIn("path: state-checkout", self.workflow)
 
+    def test_persistence_is_idempotent_for_a_retried_workflow_run(self):
+        receipt_check = self.persistence.index("Check durable receipt for this workflow run")
+        artifact_download = self.persistence.index("Download encrypted ingestion state")
+        self.assertLess(receipt_check, artifact_download)
+        self.assertIn("WORKFLOW_RUN_ID: ${{ github.run_id }}", self.persistence)
+        self.assertIn('[[ "$WORKFLOW_RUN_ID" =~ ^[0-9]+$ ]]', self.persistence)
+        self.assertIn('persistence_receipts/$WORKFLOW_RUN_ID.json', self.persistence)
+        self.assertIn("if: steps.receipt.outputs.skip != 'true'", self.persistence)
+
+    def test_receipt_and_state_are_committed_together(self):
+        self.assertIn("source_state_revision", self.persistence)
+        self.assertIn('git add "$receipt"', self.persistence)
+        self.assertIn("persist state and workflow receipt", self.persistence)
+        self.assertIn("git push origin HEAD:main", self.persistence)
+
 
 if __name__ == "__main__":
     unittest.main()
