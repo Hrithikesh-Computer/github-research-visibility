@@ -107,9 +107,11 @@ def has_application_login_gate(page: Page) -> bool:
 
 def has_streamlit_access_error(page: Page) -> bool:
     """Detect Streamlit's anonymous 'not found or no access' screen."""
+    title = page.title().lower()
+    body = read_page_text(page)
     return (
-        "you do not have access to this app or it does not exist"
-        in read_page_text(page)
+        title.startswith("not found")
+        or "you do not have access to this app or it does not exist" in body
     )
 
 
@@ -321,7 +323,13 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
             result: dict[str, object] = {
                 "name": app.name,
                 "url": app.url,
-                "status": "rendered_title_only" if readiness == "title_only" else status,
+                "status": (
+                    "responsive_overflow"
+                    if status == "responsive_overflow"
+                    else "rendered_title_only"
+                    if readiness == "title_only"
+                    else status
+                ),
                 "final_url": page.url,
                 "responsive": views,
             }
