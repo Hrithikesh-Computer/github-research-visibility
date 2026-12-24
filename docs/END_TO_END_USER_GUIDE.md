@@ -33,7 +33,7 @@ In the **application repository** → Settings → Secrets and variables → Act
 | `STATE_REPOSITORY` | Repository variable | Exact owner/repository name of the private state repo |
 | `STATE_REPOSITORY_READ_TOKEN` | Secret | Fine-grained token; Metadata read and Contents read on the private state repo only |
 | `STATE_REPOSITORY_WRITE_TOKEN` | Secret | Separate fine-grained token; Metadata read and Contents read/write on the private state repo only |
-| `GITHUB_REPOSITORY_READ_TOKEN` | Secret | Recommended fine-grained read-only token for public source-repository API checks; grant Metadata read and Contents read only to the declared public repositories. The cross-repository quality gate falls back to `github.token`, which can hit shared installation rate limits. |
+| `GITHUB_REPOSITORY_READ_TOKEN` | Secret | Required fine-grained read-only token for public source-repository API checks; grant Metadata read and Contents read only to the declared public repositories. The cross-repository quality gate requires this token because the workflow token can hit shared installation rate limits. |
 | `TTS_AI_API_KEY` | Secret | Optional TTS.ai credential; anonymous provider use may be available subject to provider limits and terms |
 | `OPENAI_API_KEY` | Secret | Optional fallback only; the current media config selects TTS.ai Piper |
 
