@@ -20,7 +20,9 @@
     "approval_required",
     "evidence_ids",
     "payload_ref",
-    "expires_at"
+    "expires_at",
+    "source_state_revision",
+    "payload_sha256"
   ],
   "properties": {
     "schema_version": {
@@ -111,6 +113,11 @@
     },
     "notes": {
       "type": "string"
+    },
+    "source_state_revision": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{40,64}$",
+      "description": "Git revision of the durable state snapshot from which the payload was produced."
     }
   }
 }
