@@ -104,6 +104,24 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         self.assertIn("--consumer engineering-knowledge", knowledge)
         self.assertIn("--expected-payload-ref engineering_changes.jsonl", knowledge)
 
+    def test_expired_latest_handoff_is_rejected(self):
+        created = self.create()
+        handoff_path = self.state / "operations" / "handoffs" / (created["handoff_id"] + ".json")
+        record = json.loads(handoff_path.read_text(encoding="utf-8"))
+        record["expires_at"] = "2000-01-01T00:00:00Z"
+        handoff_path.write_text(json.dumps(record), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.validate()
+
+    def test_symlinked_payload_is_rejected(self):
+        link = self.state / "linked-events.jsonl"
+        try:
+            link.symlink_to(self.state / "events.jsonl")
+        except OSError as exc:
+            self.skipTest(f"Symlink creation unavailable: {exc}")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            self.create(payload_ref="linked-events.jsonl")
+
     def test_invalid_git_revision_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Git SHA"):
             self.create(source_state_revision="not-a-revision")
