@@ -64,6 +64,9 @@ jobs:
           python -m py_compile scripts/analyze_engineering_changes.py scripts/engineering_handoffs.py
           python -m unittest discover -s tests -v
 
+      - name: Report durable hand-off queue depth and age
+        run: python scripts/engineering_handoffs.py queue-stats --state-dir ingestion-state/data/ingestion
+
       - name: Select oldest pending ingestion hand-off
         id: handoff
         run: |
