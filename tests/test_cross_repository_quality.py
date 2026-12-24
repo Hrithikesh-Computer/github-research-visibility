@@ -63,7 +63,7 @@ class CrossRepositoryQualityTests(unittest.TestCase):
             io.BytesIO(b'{"message":"API rate limit exceeded for installation"}'),
         )
         with patch.object(quality, "urlopen", side_effect=error), patch.object(quality.time, "time", return_value=1000), patch.object(quality.time, "sleep") as sleep:
-            with self.assertRaisesRegex(ValueError, "GITHUB_REPOSITORY_READ_TOKEN"):
+            with self.assertRaisesRegex(ValueError, "REPOSITORY_READ_TOKEN"):
                 quality.request_json("https://api.github.com/test/quota")
         sleep.assert_not_called()
         quality.request_json.cache_clear()

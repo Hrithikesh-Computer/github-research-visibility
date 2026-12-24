@@ -61,7 +61,7 @@ def request_json(url: str):
                 if not reset:
                     raise ValueError(
                         "GitHub primary API rate limit is exhausted; "
-                        "configure GITHUB_REPOSITORY_READ_TOKEN with read-only "
+                        "configure REPOSITORY_READ_TOKEN with read-only "
                         "access to the declared public repositories."
                     ) from exc
                 try:
@@ -71,7 +71,7 @@ def request_json(url: str):
                 if wait_seconds > 15:
                     raise ValueError(
                         "GitHub primary API rate limit is exhausted; "
-                        "configure GITHUB_REPOSITORY_READ_TOKEN with read-only "
+                        "configure REPOSITORY_READ_TOKEN with read-only "
                         "access to the declared public repositories. "
                         f"Rate limit reset is in approximately {wait_seconds}s."
                     ) from exc

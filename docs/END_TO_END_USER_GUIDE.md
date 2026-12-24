@@ -35,7 +35,7 @@ In the **application repository** → Settings → Secrets and variables → Act
 | `STATE_REPOSITORY_WRITE_TOKEN` | Secret | Separate fine-grained token; Metadata read and Contents read/write on the private state repo only |
 | `STATE_ARTIFACT_AGE_RECIPIENT` | Repository variable | Public age recipient used to encrypt state-transfer artifacts | 
 | `STATE_ARTIFACT_AGE_IDENTITY` | Secret | Matching private age identity used only on the runner to decrypt state-transfer artifacts |
-| `GITHUB_REPOSITORY_READ_TOKEN` | Secret | Required fine-grained read-only token for public source-repository API checks; grant Metadata, Contents, Issues, Pull requests and Discussions read-only only to the seven declared public repositories. |
+| `REPOSITORY_READ_TOKEN` | Secret | Required fine-grained read-only token for public source-repository API checks; grant Metadata, Contents, Issues, Pull requests and Discussions read-only only to the seven declared public repositories. |
 | `TTS_AI_API_KEY` | Secret | Optional TTS.ai credential; anonymous provider use may be available subject to provider limits and terms |
 | `OPENAI_API_KEY` | Secret | Optional fallback only; the current media config selects TTS.ai Piper |
 
