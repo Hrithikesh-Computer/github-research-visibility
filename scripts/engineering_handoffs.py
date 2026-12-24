@@ -378,7 +378,7 @@ def claim_next(args):
     if state_dir.is_symlink() or operations_dir.is_symlink() or directory.is_symlink():
         raise ValueError("state and handoff directories must not be symlinks")
     if not directory.exists():
-        print(json.dumps({"valid": True, "has_work": False, "reason": "queue_empty"}))
+        print(json.dumps({"valid": True, "has_work": False, "state_changed": False, "reason": "queue_empty"}))
         return
     now = utc_now()
     candidates = []
@@ -440,6 +440,7 @@ def claim_next(args):
         record["status"] = "failed"
         record["failure_code"] = "timeout"
         record["updated_at"] = timestamp(now)
+        validate_schema(record)
         write_handoff_record(path, record)
         print(json.dumps({"valid": True, "has_work": False, "state_changed": True, "reason": "lease_attempt_limit_reached",
                           "handoff_id": record["handoff_id"], "lease_generation": 3}))
