@@ -2,6 +2,11 @@ name: Persistent GitHub repository ingestion
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_production_ingestion:
+        description: "Type RUN to authorize production ingestion"
+        required: true
+        type: string
   schedule:
     - cron: "13 */6 * * *"
 
@@ -15,6 +20,7 @@ concurrency:
 
 jobs:
   generate-ingestion:
+    if: github.event_name == 'schedule' || inputs.confirm_production_ingestion == 'RUN'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
