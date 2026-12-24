@@ -45,7 +45,7 @@ class EngineeringHandoffContractTests(unittest.TestCase):
     def test_handoff_requires_idempotency_and_evidence_provenance(self):
         schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
         required = set(schema["required"])
-        self.assertTrue({"handoff_id", "correlation_id", "idempotency_key", "evidence_ids", "payload_ref", "expires_at"} <= required)
+        self.assertTrue({"handoff_id", "correlation_id", "idempotency_key", "evidence_ids", "payload_ref", "expires_at", "source_state_revision", "payload_sha256"} <= required)
 
     def test_handoff_schema_is_closed_and_draft_2020_12(self):
         schema = json.loads((SCHEMAS / "engineering_handoff.schema.json").read_text(encoding="utf-8"))
