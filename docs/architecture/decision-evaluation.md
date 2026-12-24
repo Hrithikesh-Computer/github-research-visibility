@@ -50,7 +50,7 @@ Selections may overlap. Ties are resolved deterministically using evidence stren
 ## Run
 
 ```bash
-python scripts/evaluate_decision_options.py --input decision-input.json --output decision-evaluation.json
+python scripts/evaluate_decision_options.py --input decision-input.json --evidence-jsonl data/ingestion/evidence.jsonl --output decision-evaluation.json
 ```
 
-The evaluation stores a SHA-256 digest of the canonical input and a stable evaluation ID. The input file remains the source of truth for the assumptions and ratings.
+The evaluation stores a SHA-256 digest of the canonical input and a stable evaluation ID. The input file remains the source of truth for the assumptions and ratings. When an evidence JSONL file is available, pass it with `--evidence-jsonl` to verify that every referenced evidence ID exists in that ledger. This checks reference existence, not source quality or claim correctness.
