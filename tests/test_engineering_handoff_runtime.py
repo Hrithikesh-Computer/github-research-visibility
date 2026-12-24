@@ -108,6 +108,7 @@ class EngineeringHandoffRuntimeTests(unittest.TestCase):
         created = self.create()
         handoff_path = self.state / "operations" / "handoffs" / (created["handoff_id"] + ".json")
         record = json.loads(handoff_path.read_text(encoding="utf-8"))
+        record["created_at"] = "1999-12-31T00:00:00Z"
         record["expires_at"] = "2000-01-01T00:00:00Z"
         handoff_path.write_text(json.dumps(record), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "expired"):
