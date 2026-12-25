@@ -22,6 +22,8 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
+from ui_health import count_passed_interactions
+
 
 
 @dataclass(frozen=True)
@@ -687,10 +689,7 @@ def main() -> int:
         encoding="utf-8",
     )
 
-    interactive_passed = sum(
-        bool(item.get("interaction") and item["interaction"].get("status") == "passed")
-        for item in results
-    )
+    interactive_passed = count_passed_interactions(results)
     print(
         f"Public UI smoke summary: {verified} verified, "
         f"{gated} authentication-gated, {unavailable} unavailable, "
