@@ -56,7 +56,7 @@ If you use this project in research or engineering work, cite the software. GitH
 }
 ```
 
-No version or license is asserted here until repository metadata is verified. No DOI is claimed for the moving repository branch; cite an archived release if a DOI becomes available.
+The original work in this repository is licensed under the MIT License; see [LICENSE](LICENSE). Third-party dependencies remain under their respective licenses and are not relicensed by this notice. No DOI is claimed for the moving repository branch; cite an archived release if a DOI becomes available.
 
 ## Portfolio presentation
 
