@@ -49,3 +49,6 @@ main { width: calc(100% - 220px); }
   .kpis article { padding: 12px; font-size: 20px; }
   .export-actions button { flex: 1 1 100%; }
 }
+
+/* Mint focus indicator keeps keyboard focus visible on the deep navigation surface. */
+aside nav button:focus-visible { outline-color: var(--color-accent-soft); }
