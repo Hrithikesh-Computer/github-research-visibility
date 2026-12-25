@@ -52,7 +52,7 @@ def validate_brand(root: Path = ROOT) -> list[str]:
 
     if re.search(r"--color-([a-z-]+)\s*:\s*var\(--color-\1\)", css):
         errors.append("dashboard/styles.css contains a self-referencing color token")
-    normalized_css = re.sub(r"\\s+", "", css)
+    normalized_css = re.sub(r"\s+", "", css)
     for required in (
         "font-family:var(--font-body)",
         "background:var(--color-deep)",
