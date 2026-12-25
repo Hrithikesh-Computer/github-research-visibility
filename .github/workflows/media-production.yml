@@ -136,6 +136,7 @@ jobs:
       - name: Decrypt media state in persistence job
         env:
           AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
+          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends age
