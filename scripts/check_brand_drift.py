@@ -56,7 +56,7 @@ def validate_brand(root: Path = ROOT) -> list[str]:
     for required in (
         "font-family:var(--font-body)",
         "background:var(--color-deep)",
-        "outline:3px solid var(--color-accent)",
+        "outline:3pxsolidvar(--color-accent)",
         "outline-color:var(--color-accent-soft)",
     ):
         if required not in normalized_css:
