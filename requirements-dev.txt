@@ -1,0 +1,4 @@
+# Development-only quality tools. Runtime dependencies remain in requirements.txt.
+-r requirements.txt
+mypy==2.4.0
+ruff==0.16.10
