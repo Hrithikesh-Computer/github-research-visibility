@@ -22,7 +22,6 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from ui_health import classify_page_heading
 
 
 @dataclass(frozen=True)
