@@ -372,6 +372,84 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "outcome_visible": True,
                 }
 
+            elif app.name == "Research Intelligence Workspace":
+                ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+                synthetic_records = [
+                    {
+                        "id": "health-check-001",
+                        "source": "synthetic-health-check",
+                        "title": "Synthetic agentic systems and orchestration",
+                        "text": "A synthetic example about agentic systems orchestration and reliable tool use.",
+                        "authors": ["Synthetic Author A"],
+                        "published_at": "2025-01-10T00:00:00Z",
+                        "date_basis": "published_at",
+                    },
+                    {
+                        "id": "health-check-002",
+                        "source": "synthetic-health-check",
+                        "title": "Synthetic LLM reliability evaluation",
+                        "text": "A synthetic example about provider reliability, evaluation, and bounded timeouts.",
+                        "authors": ["Synthetic Author B"],
+                        "published_at": "2025-02-10T00:00:00Z",
+                        "date_basis": "published_at",
+                    },
+                    {
+                        "id": "health-check-003",
+                        "source": "synthetic-health-check",
+                        "title": "Synthetic database scheduling",
+                        "text": "A synthetic example about database cache scheduling and storage.",
+                        "authors": ["Synthetic Author C"],
+                        "published_at": "2025-03-10T00:00:00Z",
+                        "date_basis": "published_at",
+                    },
+                ]
+                upload_path = ARTIFACT_DIR / "synthetic-research-health-check.jsonl"
+                upload_path.write_text(
+                    "".join(json.dumps(row) + "\\n" for row in synthetic_records),
+                    encoding="utf-8",
+                )
+                upload_input = page.locator('input[type="file"]')
+                if upload_input.count() == 0:
+                    raise RuntimeError("research collection uploader is not present")
+                upload_input.first.set_input_files(str(upload_path))
+                page.get_by_text("Evidence collection", exact=True).wait_for(timeout=20_000)
+                page.get_by_role("tab", name="Explainable search").click()
+                query_input = page.get_by_label("Research question or concept")
+                query_input.fill("agentic systems orchestration")
+                page.get_by_text(
+                    "Synthetic agentic systems and orchestration", exact=True
+                ).wait_for(timeout=15_000)
+                interaction = {
+                    "status": "passed",
+                    "scenario": "synthetic JSONL upload and explainable retrieval",
+                    "synthetic_record_count": len(synthetic_records),
+                    "retrieval_result_visible": True,
+                }
+
+            elif app.name == "Agentic AI Authority Simulator":
+                scenario_selector = page.get_by_role(
+                    "combobox", name="Choose an authority scenario"
+                )
+                if scenario_selector.count() == 0:
+                    raise RuntimeError("authority scenario selector is not visible")
+                scenario_selector.click()
+                page.get_by_role(
+                    "option", name="Self-approval attempt"
+                ).click()
+                page.get_by_text("DENY", exact=True).wait_for(timeout=10_000)
+                denial_visible = True
+                scenario_selector.click()
+                page.get_by_role(
+                    "option", name="Valid independently reviewed request"
+                ).click()
+                page.get_by_text("ALLOW", exact=True).wait_for(timeout=10_000)
+                interaction = {
+                    "status": "passed",
+                    "scenario": "synthetic self-approval denial and valid request allow",
+                    "deny_result_visible": denial_visible,
+                    "allow_result_visible": True,
+                }
+
             views = capture_responsive_views(page, app)
             overflows = {
                 key: value["horizontal_overflow_px"]
