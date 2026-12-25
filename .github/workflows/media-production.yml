@@ -98,7 +98,6 @@ jobs:
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
         run: |
           test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
-          test -n "$AGE_IDENTITY" || { echo "::error::Set secret STATE_ARTIFACT_AGE_IDENTITY (age private identity)."; exit 1; }
           tar -czf media-state.tar.gz -C media-transfer .
           age --encrypt --recipient "$AGE_RECIPIENT" --output media-state.tar.gz.age media-state.tar.gz
 
@@ -135,7 +134,6 @@ jobs:
 
       - name: Decrypt media state in persistence job
         env:
-          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
           AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           sudo apt-get update
