@@ -328,6 +328,12 @@ def significant_words(value: str) -> set[str]:
     }
 
 
+def verify_profile_project_link(repository: str, profile: str) -> None:
+    """Require public projects to be linked, but do not require a profile to link to itself."""
+    if repository != PROFILE_REPO and repository not in profile:
+        raise ValueError(f"Profile README omits canonical project link: {repository}")
+
+
 def verify_relationships(registry: dict, projects: list[dict]) -> int:
     """Validate that every declared relationship connects known project IDs."""
     project_ids = {project.get("project_id") for project in projects}
@@ -394,6 +400,7 @@ def main() -> int:
 
     profile, profile_links = verify_readme(PROFILE_REPO, repositories, supporting_repositories)
     profile_doc_links = verify_documentation(PROFILE_REPO, repositories, "main", supporting_repositories)
+    linked_profile_projects = 0
     for project in projects:
         repository = project["repository"]
         metadata = verify_public_repository(repository)
@@ -417,8 +424,9 @@ def main() -> int:
         readme_terms = significant_words(readme)
         if name_terms and not (name_terms & readme_terms):
             raise ValueError(f"{repository}: registry project name is not reflected in README")
-        if repository not in profile:
-            raise ValueError(f"Profile README omits canonical project link: {repository}")
+        verify_profile_project_link(repository, profile)
+        if repository != PROFILE_REPO:
+            linked_profile_projects += 1
         print(
             f"PASS {repository}: public={metadata['visibility']}, "
             f"README_links={link_count}, docs_links={documentation_links}, registry_name_in_README=yes"
@@ -431,7 +439,7 @@ def main() -> int:
     if "my-portfolio-a9ec7" not in page and "portfolio" not in page.casefold():
         raise ValueError("Public portfolio response does not resemble the expected site")
 
-    print(f"PASS profile README: all {len(projects)} public registry projects linked; README_links={profile_links}, docs_links={profile_doc_links}")
+    print(f"PASS profile README: all {linked_profile_projects} external public registry projects linked; README_links={profile_links}, docs_links={profile_doc_links}")
     print(f"PASS public portfolio endpoint: {PORTFOLIO_URL}")
     print(f"PASS privacy boundary: checked {len(repositories)} declared public repositories only")
     return 0

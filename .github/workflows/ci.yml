@@ -32,9 +32,11 @@ jobs:
       - name: Type-check the annotated browser-health boundary
         run: python -m mypy --follow-imports=skip --ignore-missing-imports scripts/check_streamlit_apps.py
       - name: Compile Python modules
-        run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py scripts/ingest_github_events.py scripts/analyze_engineering_changes.py scripts/build_engineering_knowledge.py scripts/build_living_portfolio.py scripts/generate_evidence_content.py scripts/generate_ai_media.py scripts/manage_approvals.py scripts/engineering_handoffs.py scripts/evaluate_decision_options.py scripts/check_streamlit_apps.py scripts/check_brand_drift.py dashboard/build_dashboard.py
+        run: python -m py_compile scripts/generate_visibility_report.py scripts/generate_daily_pdfs.py scripts/ingest_github_events.py scripts/analyze_engineering_changes.py scripts/build_engineering_knowledge.py scripts/build_living_portfolio.py scripts/generate_evidence_content.py scripts/generate_ai_media.py scripts/manage_approvals.py scripts/engineering_handoffs.py scripts/evaluate_decision_options.py scripts/check_streamlit_apps.py scripts/check_brand_drift.py scripts/check_profile_claims.py dashboard/build_dashboard.py
       - name: Run brand drift guard
         run: python scripts/check_brand_drift.py
+      - name: Validate profile claim provenance contract
+        run: python scripts/check_profile_claims.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 

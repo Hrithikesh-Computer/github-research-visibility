@@ -61,3 +61,45 @@ The original work in this repository is licensed under the MIT License; see [LIC
 ## Portfolio presentation
 
 Public-facing portfolio copy follows the [canonical brand system](https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/BRAND_SYSTEM.md). Repository-specific technical terminology, evidence boundaries, and operating instructions remain authoritative here.
+
+
+## Profile claim provenance
+
+The curated [profile claim register](config/profile_claims.json) maps each public-facing engineering claim to its source repository, evidence files, maturity label, and explicit limitation. Run the local contract check with:
+
+```bash
+python scripts/check_profile_claims.py
+```
+
+To verify that every evidence path currently resolves on the source repository's `main` branch:
+
+```bash
+GH_TOKEN=<read-only-public-repository-token> python scripts/check_profile_claims.py --verify-remote
+```
+
+The check validates provenance structure and file existence. It cannot establish that claim wording is semantically true or that local/synthetic evidence represents production behavior; human review remains required.
+
+### Claim path
+
+```mermaid
+flowchart LR
+  R[Public source repositories] --> E[Evidence files]
+  E --> C[Claim register]
+  C --> V[Registry and path contract]
+  V --> X[Remote file-existence check]
+  X --> H[Human review]
+  H --> D[Approved draft]
+  V -->|invalid| F[Fail closed]
+  X -->|missing| F
+```
+
+### How it breaks / non-goals
+
+| Failure or boundary | Expected behavior | What the gate does not establish |
+|---|---|---|
+| Claim points to an unlisted or private repository | Reject the claim | No private-repository disclosure or inferred access |
+| Evidence path is unsafe or missing | Reject locally or fail remote verification | No guarantee that the linked code proves the wording |
+| Maturity label is unsupported | Reject the claim record | A maturity label is not independent validation |
+| Source file exists but claim is overstated | Keep human review as the decision point | No semantic fact-checking or production-readiness proof |
+| Draft is generated | Keep it review-gated | No automatic social publication or account-level profile update |
+

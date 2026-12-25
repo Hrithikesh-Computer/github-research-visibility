@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "claims": [
+    {
+      "id": "agent-authority-recheck",
+      "claim": "A revoked grant is denied at execution even after the synthetic action has been approved.",
+      "repository": "Hrithikesh-Computer/production-agentic-ai",
+      "evidence": [
+        "examples/four-pillar-reference/four_pillar_demo.py",
+        "examples/four-pillar-reference/test_demo.py",
+        "examples/four-pillar-reference/README.md"
+      ],
+      "maturity": "local_reference",
+      "limitation": "The action is synthetic and in-memory; no live CRM, identity provider, or production authorization service is integrated."
+    },
+    {
+      "id": "provider-contract-boundary",
+      "claim": "Canonical LLM request contracts and provider adapters are separated from the transport boundary.",
+      "repository": "Hrithikesh-Computer/llm-api-resilience",
+      "evidence": [
+        "docs/architecture.mmd",
+        "docs/EVIDENCE.md",
+        "src/llm_resilience/transport.py"
+      ],
+      "maturity": "tested_reference",
+      "limitation": "Offline adapter and transport tests do not establish live provider compatibility, model quality, or production reliability."
+    },
+    {
+      "id": "review-gated-publication",
+      "claim": "Portfolio and social-content drafts remain review-gated, with approvals tied to an exact content revision.",
+      "repository": "Hrithikesh-Computer/github-research-visibility",
+      "evidence": [
+        "docs/END_TO_END_USER_GUIDE.md",
+        "docs/CROSS_REPOSITORY_QUALITY_GATE.md",
+        "scripts/manage_approvals.py"
+      ],
+      "maturity": "workflow_reference",
+      "limitation": "The validator checks repository membership and evidence-path existence, not whether the prose is semantically true; human review remains required."
+    }
+  ]
+}

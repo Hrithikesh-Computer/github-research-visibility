@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "config/project_registry.json"
+      - "config/profile_claims.json"
       - "config/project_relationships.json"
       - "schemas/*.json"
       - "docs/CROSS_REPOSITORY_QUALITY_GATE.md"
@@ -11,6 +12,8 @@ on:
       - "tests/test_cross_repository_quality.py"
       - "README.md"
       - "scripts/check_cross_repository_quality.py"
+      - "scripts/check_profile_claims.py"
+      - "tests/test_profile_claims.py"
       - ".github/workflows/cross-repository-quality.yml"
   push:
     branches: [main]
@@ -47,6 +50,10 @@ jobs:
           test -n "$GH_TOKEN" || { echo "::error::Configure the fine-grained read-only REPOSITORY_READ_TOKEN secret; the workflow token has a shared installation API quota."; exit 1; }
       - name: Test quality gate rules
         run: python -m unittest discover -s tests -p "test_cross_repository_quality.py" -v
+      - name: Verify profile claim evidence paths
+        env:
+          GH_TOKEN: ${{ secrets.REPOSITORY_READ_TOKEN }}
+        run: python scripts/check_profile_claims.py --verify-remote
       - name: Verify registry, repository visibility, README links, project names, CI badges, evidence ledgers and portfolio endpoint
         env:
           GH_TOKEN: ${{ secrets.REPOSITORY_READ_TOKEN }}

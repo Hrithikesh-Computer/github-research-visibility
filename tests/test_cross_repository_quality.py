@@ -11,6 +11,7 @@ from scripts.check_cross_repository_quality import (
     verify_evidence_ledger,
     verify_github_link,
     verify_markdown_file,
+    verify_profile_project_link,
     verify_relationships,
 )
 
@@ -83,6 +84,17 @@ class CrossRepositoryQualityTests(unittest.TestCase):
                 quality.request_json("https://api.github.com/test/forbidden")
         urlopen.assert_called_once()
         quality.request_json.cache_clear()
+
+    def test_profile_readme_does_not_need_to_link_to_itself(self):
+        verify_profile_project_link(quality.PROFILE_REPO, "# Profile source")
+
+    def test_profile_readme_must_link_to_external_canonical_projects(self):
+        with self.assertRaisesRegex(ValueError, "omits canonical project link"):
+            verify_profile_project_link("Hrithikesh-Computer/example", "# Profile source")
+        verify_profile_project_link(
+            "Hrithikesh-Computer/example",
+            "[Example](https://github.com/Hrithikesh-Computer/example)",
+        )
 
     def test_accepts_relationships_between_registered_projects(self):
         registry = {
