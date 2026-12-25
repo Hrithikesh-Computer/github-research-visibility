@@ -36,3 +36,15 @@ def test_unrelated_error_page_is_not_misclassified_as_application() -> None:
         "You do not have access to this app or it does not exist",
     )
     assert result is None
+
+
+def test_count_passed_interactions_ignores_missing_and_malformed_values() -> None:
+    from scripts.ui_health import count_passed_interactions
+
+    assert count_passed_interactions([
+        {"interaction": {"status": "passed"}},
+        {"interaction": {"status": "failed"}},
+        {"interaction": None},
+        {},
+        {"interaction": "passed"},
+    ]) == 1
