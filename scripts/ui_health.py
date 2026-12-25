@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 
 
 def classify_page_heading(
@@ -20,3 +21,13 @@ def classify_page_heading(
     if pattern.search(page_title):
         return "title_only"
     return None
+
+
+def count_passed_interactions(results: Iterable[Mapping[str, object]]) -> int:
+    """Count explicitly passed interaction records; ignore missing or malformed values."""
+    passed = 0
+    for item in results:
+        interaction = item.get("interaction")
+        if isinstance(interaction, Mapping) and interaction.get("status") == "passed":
+            passed += 1
+    return passed
