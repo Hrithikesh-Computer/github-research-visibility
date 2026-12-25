@@ -339,13 +339,20 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
 
             if has_streamlit_access_error(page):
                 views = capture_responsive_views(page, app)
+                sign_in_required = has_streamlit_signin_prompt(page)
                 return {
                     "name": app.name,
                     "url": app.url,
-                    "status": "access_or_deployment_unavailable",
+                    "status": (
+                        "authentication_required"
+                        if sign_in_required
+                        else "access_or_deployment_unavailable"
+                    ),
                     "reason": (
-                        "Streamlit reports that the app does not exist or "
-                        "the current visitor has no access"
+                        "Streamlit Community Cloud is asking the visitor to sign in; "
+                        "the protected app UI is not publicly visible"
+                        if sign_in_required
+                        else "Streamlit reports that the app does not exist or the visitor has no access"
                     ),
                     "responsive": views,
                 }
@@ -380,18 +387,19 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 }
 
             interaction = None
+            app_surface = find_app_frame(page, app)
             if app.name == "LLM Provider Resilience Lab":
-                offline_option = page.get_by_text("Offline simulation", exact=True)
+                offline_option = app_surface.get_by_text("Offline simulation", exact=True)
                 if offline_option.count() > 0:
                     offline_option.first.click()
-                run_button = page.get_by_role(
+                run_button = app_surface.get_by_role(
                     "button", name=re.compile(r"run offline simulation", re.IGNORECASE)
                 )
                 if run_button.count() == 0:
                     raise RuntimeError("offline simulation action is not visible")
                 run_button.first.click(timeout=15_000)
-                page.get_by_text("Simulation outcome", exact=True).wait_for(timeout=15_000)
-                metric_count = page.locator('[data-testid="stMetric"]').count()
+                app_surface.get_by_text("Simulation outcome", exact=True).wait_for(timeout=15_000)
+                metric_count = app_surface.locator('[data-testid="stMetric"]').count()
                 if metric_count < 4:
                     raise RuntimeError(
                         f"offline simulation rendered {metric_count} metrics; expected at least 4"
@@ -439,15 +447,15 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "".join(json.dumps(row) + "\n" for row in synthetic_records),
                     encoding="utf-8",
                 )
-                upload_input = page.locator('input[type="file"]')
+                upload_input = app_surface.locator('input[type="file"]')
                 if upload_input.count() == 0:
                     raise RuntimeError("research collection uploader is not present")
                 upload_input.first.set_input_files(str(upload_path))
-                page.get_by_text("Evidence collection", exact=True).wait_for(timeout=20_000)
-                page.get_by_role("tab", name="Explainable search").click()
-                query_input = page.get_by_label("Research question or concept")
+                app_surface.get_by_text("Evidence collection", exact=True).wait_for(timeout=20_000)
+                app_surface.get_by_role("tab", name="Explainable search").click()
+                query_input = app_surface.get_by_label("Research question or concept")
                 query_input.fill("agentic systems orchestration")
-                page.get_by_text(
+                app_surface.get_by_text(
                     "Synthetic agentic systems and orchestration", exact=True
                 ).wait_for(timeout=15_000)
                 interaction = {
@@ -458,22 +466,22 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 }
 
             elif app.name == "Agentic AI Authority Simulator":
-                scenario_selector = page.get_by_role(
+                scenario_selector = app_surface.get_by_role(
                     "combobox", name="Choose an authority scenario"
                 )
                 if scenario_selector.count() == 0:
                     raise RuntimeError("authority scenario selector is not visible")
                 scenario_selector.click()
-                page.get_by_role(
+                app_surface.get_by_role(
                     "option", name="Self-approval attempt"
                 ).click()
-                page.get_by_text("DENY", exact=True).wait_for(timeout=10_000)
+                app_surface.get_by_text("DENY", exact=True).wait_for(timeout=10_000)
                 denial_visible = True
                 scenario_selector.click()
-                page.get_by_role(
+                app_surface.get_by_role(
                     "option", name="Valid independently reviewed request"
                 ).click()
-                page.get_by_text("ALLOW", exact=True).wait_for(timeout=10_000)
+                app_surface.get_by_text("ALLOW", exact=True).wait_for(timeout=10_000)
                 interaction = {
                     "status": "passed",
                     "scenario": "synthetic self-approval denial and valid request allow",
@@ -481,7 +489,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "allow_result_visible": True,
                 }
 
-            views = capture_responsive_views(page, app)
+            views = capture_responsive_views(page, app, app_surface)
             overflows = {
                 key: value["horizontal_overflow_px"]
                 for key, value in views.items()
@@ -538,13 +546,20 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 }
             if has_streamlit_access_error(page):
                 views = capture_responsive_views(page, app)
+                sign_in_required = has_streamlit_signin_prompt(page)
                 return {
                     "name": app.name,
                     "url": app.url,
-                    "status": "access_or_deployment_unavailable",
+                    "status": (
+                        "authentication_required"
+                        if sign_in_required
+                        else "access_or_deployment_unavailable"
+                    ),
                     "reason": (
-                        "Streamlit reports that the app does not exist or "
-                        "the current visitor has no access"
+                        "Streamlit Community Cloud is asking the visitor to sign in; "
+                        "the protected app UI is not publicly visible"
+                        if sign_in_required
+                        else "Streamlit reports that the app does not exist or the visitor has no access"
                     ),
                     "responsive": views,
                 }
