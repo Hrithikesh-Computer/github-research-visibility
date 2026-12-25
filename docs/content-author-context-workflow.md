@@ -50,6 +50,12 @@ Use this sequence for a technical note or article:
 
 Adapt the same verified story for social formats. Do not manufacture dramatic hooks, metrics, or claims to make a short post more engaging.
 
+## Editorial voice
+
+Use the canonical portfolio voice: precise, measured, useful, and accountable. Open with the concrete problem or observed change rather than a hype hook. Prefer direct sentences and specific language. Avoid unsupported superlatives and phrases such as "revolutionary", "game-changing", "cutting-edge", "seamless", "world-class", and "best-in-class". Do not label a prototype production-ready or imply that an unverified integration is live. Use a specific next action such as "View project", "Read the evidence", or "View source".
+
+This voice guidance never overrides evidence rules: a polished sentence must not strengthen a claim beyond its source.
+
 ## 5. Quality gate before review
 
 - [ ] The problem statement is author-confirmed or clearly framed as an observed change, not assumed motivation.
