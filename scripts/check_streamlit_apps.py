@@ -399,9 +399,6 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
             interaction = None
             app_surface = find_app_frame(page, app)
             if app.name == "LLM Provider Resilience Lab":
-                offline_option = app_surface.get_by_text("Offline simulation", exact=True)
-                if offline_option.count() > 0:
-                    offline_option.first.click()
                 run_button = app_surface.get_by_role(
                     "button", name=re.compile(r"run offline simulation", re.IGNORECASE)
                 )
@@ -409,6 +406,10 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     raise RuntimeError("offline simulation action is not visible")
                 run_button.first.click(timeout=15_000)
                 app_surface.get_by_text("Simulation outcome", exact=True).wait_for(timeout=15_000)
+                # Streamlit reruns the script after a button click. Reacquire the
+                # app frame after the rerun so assertions do not read stale DOM.
+                page.wait_for_timeout(1_500)
+                app_surface = find_app_frame(page, app)
                 result_text = app_surface.locator("body").inner_text()
                 metric_labels = [
                     "Successful",
