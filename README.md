@@ -103,3 +103,8 @@ flowchart LR
 | Source file exists but claim is overstated | Keep human review as the decision point | No semantic fact-checking or production-readiness proof |
 | Draft is generated | Keep it review-gated | No automatic social publication or account-level profile update |
 
+
+
+## Verified technical note
+
+See [evidence-governed-pipeline.md](docs/engineering-notes/evidence-governed-pipeline.md) for the architecture, proof anchors, failure boundaries, and pending measurements.
