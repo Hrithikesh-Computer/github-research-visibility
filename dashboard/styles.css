@@ -2,7 +2,7 @@
 :root{
  color-scheme:light;
  --color-canvas:#F7F8FA;--color-surface:#FFFFFF;--color-surface-subtle:#EEF1F6;
- --color-ink:var(--color-ink);--color-muted:#5F6B7A;--color-disabled:#778395;
+ --color-ink:#172033;--color-muted:#5F6B7A;--color-disabled:#778395;
  --color-border:#DDE3EC;--color-accent:#3157D5;--color-accent-subtle:#E9EEFF;
  --color-deep:#111A2E;--color-on-dark:#F7F9FC;--color-on-dark-muted:#C3CDE0;
  --color-accent-soft:#B9F3DD;--color-success:#18734E;--color-warning:#8A5A00;
