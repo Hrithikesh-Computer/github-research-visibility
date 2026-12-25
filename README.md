@@ -78,3 +78,28 @@ GH_TOKEN=<read-only-public-repository-token> python scripts/check_profile_claims
 ```
 
 The check validates provenance structure and file existence. It cannot establish that claim wording is semantically true or that local/synthetic evidence represents production behavior; human review remains required.
+
+### Claim path
+
+```mermaid
+flowchart LR
+  R[Public source repositories] --> E[Evidence files]
+  E --> C[Claim register]
+  C --> V[Registry and path contract]
+  V --> X[Remote file-existence check]
+  X --> H[Human review]
+  H --> D[Approved draft]
+  V -->|invalid| F[Fail closed]
+  X -->|missing| F
+```
+
+### How it breaks / non-goals
+
+| Failure or boundary | Expected behavior | What the gate does not establish |
+|---|---|---|
+| Claim points to an unlisted or private repository | Reject the claim | No private-repository disclosure or inferred access |
+| Evidence path is unsafe or missing | Reject locally or fail remote verification | No guarantee that the linked code proves the wording |
+| Maturity label is unsupported | Reject the claim record | A maturity label is not independent validation |
+| Source file exists but claim is overstated | Keep human review as the decision point | No semantic fact-checking or production-readiness proof |
+| Draft is generated | Keep it review-gated | No automatic social publication or account-level profile update |
+
