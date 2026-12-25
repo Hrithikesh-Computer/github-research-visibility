@@ -198,11 +198,17 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def inspect_viewport(page: Page, app: App, viewport: dict[str, int]) -> dict[str, int]:
-    """Capture one viewport and report top-level horizontal overflow."""
+def inspect_viewport(
+    page: Page,
+    app: App,
+    viewport: dict[str, int],
+    app_frame=None,
+) -> dict[str, int]:
+    """Capture one viewport and inspect the app frame's visible UI and overflow."""
     page.set_viewport_size(viewport)
     page.wait_for_timeout(800)
-    metrics = page.evaluate(
+    target_frame = app_frame or page.main_frame
+    metrics = target_frame.evaluate(
         """() => {
           const visible = (element) => {
             const rect = element.getBoundingClientRect();
@@ -247,10 +253,14 @@ def inspect_viewport(page: Page, app: App, viewport: dict[str, int]) -> dict[str
     return metrics
 
 
-def capture_responsive_views(page: Page, app: App) -> dict[str, dict[str, int]]:
+def capture_responsive_views(
+    page: Page,
+    app: App,
+    app_frame=None,
+) -> dict[str, dict[str, int]]:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    desktop = inspect_viewport(page, app, DESKTOP_VIEWPORT)
-    mobile = inspect_viewport(page, app, MOBILE_VIEWPORT)
+    desktop = inspect_viewport(page, app, DESKTOP_VIEWPORT, app_frame)
+    mobile = inspect_viewport(page, app, MOBILE_VIEWPORT, app_frame)
     return {"desktop": desktop, "mobile": mobile}
 
 
