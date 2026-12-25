@@ -63,3 +63,10 @@ Ingestion freshness, failure/recovery duration, handoff expiry frequency, and co
 - `docs/decisions/0001-evidence-first-human-authority.md`
 - `tests/test_approval_manager.py`
 - `tests/test_durable_handoff_queue.py`
+
+
+---
+
+## Editorial provenance
+
+This note is part of the Ritikesh Nimje engineering portfolio. It documents inspected repository artifacts; implementation authorship and third-party attribution remain governed by Git history and the repository's `LICENSE`/`NOTICE` files. The writing convention is consistent across projects: shipped behavior, failure boundary, verification, and open evidence.
