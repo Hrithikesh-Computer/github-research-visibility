@@ -2,7 +2,6 @@
 
 > **Portfolio pillar 04 — Research intelligence and engineering automation.** A personal, evidence-led engineering intelligence workspace. It collects public GitHub repository activity, preserves normalized events, derives source-linked engineering changes, builds a cross-repository knowledge layer, and generates review-only portfolio and content drafts.
 
-A personal, evidence-led engineering intelligence workspace. It collects public GitHub repository activity, preserves normalized events, derives source-linked engineering changes, builds a cross-repository knowledge layer, and generates review-only portfolio and content drafts.
 
 ## Automated quality gates
 
@@ -59,3 +58,6 @@ If you use this project in research or engineering work, cite the software. GitH
 
 No version or license is asserted here until repository metadata is verified. No DOI is claimed for the moving repository branch; cite an archived release if a DOI becomes available.
 
+## Portfolio presentation
+
+Public-facing portfolio copy follows the [canonical brand system](https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/BRAND_SYSTEM.md). Repository-specific technical terminology, evidence boundaries, and operating instructions remain authoritative here.

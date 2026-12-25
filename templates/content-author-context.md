@@ -77,7 +77,19 @@ List claims you want the final content to make and the basis for each.
 
 Remove any claim that cannot be supported. Do not convert an assumption into an author-confirmed fact.
 
-## 7. Publication safety
+## 7. Voice and presentation
+
+Use the portfolio's canonical editorial voice: precise, measured, useful, and accountable.
+
+- Lead with the concrete engineering problem or recorded change; do not manufacture a dramatic hook.
+- Prefer short, direct sentences and specific nouns/verbs.
+- Distinguish source-observed facts, author-confirmed context, executed tests, and measured outcomes.
+- Use terms such as `implemented`, `tested`, `observed`, `measured`, `supports`, and `not yet verified` only when they match the evidence.
+- Avoid unsupported superlatives and clichés: `revolutionary`, `game-changing`, `cutting-edge`, `seamless`, `world-class`, `best-in-class`, `supercharge`, and `unleash`.
+- Do not describe a prototype as production-ready, autonomous, enterprise-grade, or secure by design without evidence for that exact claim.
+- Prefer specific CTAs: `View project`, `Read the evidence`, `View source`, or `Explore the demo`. Do not imply that a draft is published.
+
+## 8. Publication safety
 
 - [ ] No secrets, customer data, or confidential details.
 - [ ] Source links are public and point to the relevant commit or file.
