@@ -405,7 +405,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 ]
                 upload_path = ARTIFACT_DIR / "synthetic-research-health-check.jsonl"
                 upload_path.write_text(
-                    "".join(json.dumps(row) + "\\n" for row in synthetic_records),
+                    "".join(json.dumps(row) + "\n" for row in synthetic_records),
                     encoding="utf-8",
                 )
                 upload_input = page.locator('input[type="file"]')
