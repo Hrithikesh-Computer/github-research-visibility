@@ -88,26 +88,102 @@ def normalize_run(raw: dict, repository: str) -> dict:
     }
 
 
+def cohort_metrics(rows: list[dict]) -> dict:
+    """Summarize one explicitly scoped cohort without mixing it with other runs."""
+    completed = [
+        row for row in rows
+        if row.get("status") == "completed" and row.get("conclusion")
+    ]
+    successes = sum(row.get("conclusion") == "success" for row in completed)
+    failures = sum(
+        row.get("conclusion") in {
+            "failure", "timed_out", "startup_failure", "action_required"
+        }
+        for row in completed
+    )
+    return {
+        "observed_run_count": len(rows),
+        "completed_run_count": len(completed),
+        "successful_run_count": successes,
+        "failed_run_count": failures,
+        "success_rate_percent": (
+            round(100 * successes / len(completed), 2) if completed else None
+        ),
+    }
+
+
 def summarize(records: list[dict], generated_at: str) -> dict:
-    completed = [row for row in records if row["status"] == "completed" and row.get("conclusion")]
+    """Summarize the observed sample and separate it into time and event cohorts."""
+    completed = [
+        row for row in records
+        if row["status"] == "completed" and row.get("conclusion")
+    ]
     successes = sum(row["conclusion"] == "success" for row in completed)
-    failures = [row for row in completed if row["conclusion"] in {
-        "failure", "timed_out", "startup_failure", "action_required"
-    }]
-    durations = sorted(row["duration_seconds"] for row in completed if row.get("duration_seconds") is not None)
-    p95 = durations[min(len(durations) - 1, int((len(durations) - 1) * 0.95 + 0.999999))] if durations else None
+    failures = [
+        row for row in completed if row.get("conclusion") in {
+            "failure", "timed_out", "startup_failure", "action_required"
+        }
+    ]
+    durations = sorted(
+        row["duration_seconds"]
+        for row in completed
+        if row.get("duration_seconds") is not None
+    )
+    p95 = (
+        durations[min(len(durations) - 1, int((len(durations) - 1) * 0.95 + 0.999999))]
+        if durations else None
+    )
+    anchor = parse_time(generated_at) or dt.datetime.now(dt.timezone.utc)
+
+    def created_at(row: dict) -> dt.datetime | None:
+        return parse_time(row.get("created_at") or row.get("run_started_at"))
+
+    windowed = {}
+    for label, days in (("7d", 7), ("30d", 30)):
+        cutoff = anchor - dt.timedelta(days=days)
+        rows = [
+            row for row in records
+            if (stamp := created_at(row)) is not None and cutoff <= stamp <= anchor
+        ]
+        windowed[label] = cohort_metrics(rows)
+
+    main_rows = [row for row in records if row.get("head_branch") == "main"]
+    non_main_rows = [row for row in records if row.get("head_branch") != "main"]
+    event_groups: dict[str, list[dict]] = {}
+    for row in records:
+        event_groups.setdefault(str(row.get("event") or "unknown"), []).append(row)
+
     return {
         "schema_version": 1,
         "generated_at": generated_at,
+        "sample_scope": (
+            "Most recent observed GitHub Actions runs fetched from at most five pages "
+            "(up to 500 runs). This is not an all-time census or a live-uptime measure."
+        ),
         "run_count_observed": len(records),
         "completed_run_count": len(completed),
         "successful_run_count": successes,
         "failed_run_count": len(failures),
-        "cancelled_run_count": sum(row.get("conclusion") == "cancelled" for row in completed),
-        "in_progress_run_count": sum(row["status"] != "completed" for row in records),
-        "success_rate_percent": round(100 * successes / len(completed), 2) if completed else None,
+        "cancelled_run_count": sum(
+            row.get("conclusion") == "cancelled" for row in completed
+        ),
+        "in_progress_run_count": sum(
+            row["status"] != "completed" for row in records
+        ),
+        "success_rate_percent": (
+            round(100 * successes / len(completed), 2) if completed else None
+        ),
         "mean_duration_seconds": round(statistics.mean(durations), 3) if durations else None,
         "p95_duration_seconds": round(p95, 3) if p95 is not None else None,
+        "windowed_success_rates": windowed,
+        "branch_breakdown": {
+            "main": cohort_metrics(main_rows),
+            "non_main": cohort_metrics(non_main_rows),
+        },
+        "event_breakdown": {
+            event: cohort_metrics(rows)
+            for event, rows in sorted(event_groups.items())
+        },
         "recent_failures": [
             {
                 "run_id": row["run_id"],
@@ -116,13 +192,21 @@ def summarize(records: list[dict], generated_at: str) -> dict:
                 "updated_at": row.get("updated_at"),
                 "html_url": row["html_url"],
                 "head_branch": row["head_branch"],
+                "event": row.get("event"),
             }
-            for row in sorted(failures, key=lambda item: item.get("updated_at") or "", reverse=True)[:20]
+            for row in sorted(
+                failures,
+                key=lambda item: item.get("updated_at") or "",
+                reverse=True,
+            )[:20]
         ],
         "cost_reporting": {
             "status": "not_reported",
             "actual_cost_usd": None,
-            "note": "GitHub Actions run metadata does not include a verified currency cost; no cost is estimated.",
+            "note": (
+                "GitHub Actions run metadata does not include a verified currency "
+                "cost; no cost is estimated."
+            ),
         },
         "log_contents_collected": False,
         "credentials_persisted": False,
