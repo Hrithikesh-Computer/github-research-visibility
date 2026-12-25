@@ -280,7 +280,7 @@ def significant_words(value: str) -> set[str]:
     }
 
 
-def require_profile_project_link(repository: str, profile: str) -> None:
+def verify_profile_project_link(repository: str, profile: str) -> None:
     """Require public projects to be linked, but do not require a profile to link to itself."""
     if repository != PROFILE_REPO and repository not in profile:
         raise ValueError(f"Profile README omits canonical project link: {repository}")
@@ -376,7 +376,7 @@ def main() -> int:
         readme_terms = significant_words(readme)
         if name_terms and not (name_terms & readme_terms):
             raise ValueError(f"{repository}: registry project name is not reflected in README")
-        require_profile_project_link(repository, profile)
+        verify_profile_project_link(repository, profile)
         if repository != PROFILE_REPO:
             linked_profile_projects += 1
         print(
