@@ -105,6 +105,22 @@
         "Operational state remains in a separate private repository",
         "Generated portfolio and social content remains draft-only until exact-revision human approval"
       ]
+    },
+    {
+      "project_id": "research-intelligence",
+      "name": "Research Intelligence",
+      "repository": "Hrithikesh-Computer/research-intelligence",
+      "visibility": "public",
+      "project_kind": "research-discovery",
+      "status": "prototype",
+      "summary": "A deterministic research-discovery workspace for collecting public metadata, preserving source provenance, exploring topic matches, timelines and citation relationships, and evaluating topic hypotheses with a labelled benchmark and chronological backtests.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/research-intelligence/blob/main/docs/ENGINEERING_AUDIT.md",
+      "limitations": [
+        "A discovery workspace, not a systematic literature review or scientific truth engine",
+        "Curated benchmark examples are regression fixtures, not representative production accuracy estimates",
+        "Not yet a production multi-user research service",
+        "Hosted access controls, deployed commit, secrets and storage configuration require independent verification"
+      ]
     }
   ],
   "metadata_contract": {
