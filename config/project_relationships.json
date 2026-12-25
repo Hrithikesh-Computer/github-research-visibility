@@ -80,6 +80,18 @@
       "to": "algorithm-correctness",
       "type": "showcases",
       "reason": "Public navigation to the focused median and order-statistic contract study."
+    },
+    {
+      "from": "engineering-portfolio",
+      "to": "research-intelligence",
+      "type": "showcases",
+      "reason": "Public navigation to the research-discovery prototype and its source, provenance, and evaluation artifacts."
+    },
+    {
+      "from": "research-prerequisites",
+      "to": "research-intelligence",
+      "type": "methodology_for",
+      "reason": "Research design, evidence appraisal, reproducibility, and claim discipline inform the discovery and evaluation workflow."
     }
   ]
 }
