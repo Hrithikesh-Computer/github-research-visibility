@@ -182,11 +182,38 @@ def inspect_viewport(page: Page, app: App, viewport: dict[str, int]) -> dict[str
     page.set_viewport_size(viewport)
     page.wait_for_timeout(800)
     metrics = page.evaluate(
-        """() => ({
-          viewport_width: window.innerWidth,
-          document_width: document.documentElement.scrollWidth,
-          body_width: document.body.scrollWidth
-        })"""
+        """() => {
+          const visible = (element) => {
+            const rect = element.getBoundingClientRect();
+            const style = window.getComputedStyle(element);
+            return rect.width > 0 && rect.height > 0 &&
+              style.display !== "none" && style.visibility !== "hidden";
+          };
+          const count = (selector) =>
+            [...document.querySelectorAll(selector)].filter(visible).length;
+          const appRoot = document.querySelector('[data-testid="stAppViewContainer"]')
+            || document.body;
+          const heading = document.querySelector("h1");
+          return {
+            viewport_width: window.innerWidth,
+            document_width: document.documentElement.scrollWidth,
+            body_width: document.body.scrollWidth,
+            visual_elements: {
+              metrics: count('[data-testid="stMetric"]'),
+              charts: count('[data-testid="stPlotlyChart"], [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"], [data-testid="stGraphVizChart"]'),
+              tables: count('[data-testid="stDataFrame"], [data-testid="stTable"]'),
+              images: count("img"),
+              canvases: count("canvas"),
+              tabs: count('[role="tab"]'),
+              buttons: count("button")
+            },
+            computed_style: {
+              app_background: window.getComputedStyle(appRoot).backgroundColor,
+              heading_font_size: heading ? window.getComputedStyle(heading).fontSize : null,
+              heading_visible: heading ? visible(heading) : false
+            }
+          };
+        }"""
     )
     overflow = max(
         0,
@@ -321,6 +348,108 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     "responsive": views,
                 }
 
+            interaction = None
+            if app.name == "LLM Provider Resilience Lab":
+                offline_option = page.get_by_text("Offline simulation", exact=True)
+                if offline_option.count() > 0:
+                    offline_option.first.click()
+                run_button = page.get_by_role(
+                    "button", name=re.compile(r"run offline simulation", re.IGNORECASE)
+                )
+                if run_button.count() == 0:
+                    raise RuntimeError("offline simulation action is not visible")
+                run_button.first.click(timeout=15_000)
+                page.get_by_text("Simulation outcome", exact=True).wait_for(timeout=15_000)
+                metric_count = page.locator('[data-testid="stMetric"]').count()
+                if metric_count < 4:
+                    raise RuntimeError(
+                        f"offline simulation rendered {metric_count} metrics; expected at least 4"
+                    )
+                interaction = {
+                    "status": "passed",
+                    "scenario": "default healthy offline simulation",
+                    "metric_count": metric_count,
+                    "outcome_visible": True,
+                }
+
+            elif app.name == "Research Intelligence Workspace":
+                ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+                synthetic_records = [
+                    {
+                        "id": "health-check-001",
+                        "source": "synthetic-health-check",
+                        "title": "Synthetic agentic systems and orchestration",
+                        "text": "A synthetic example about agentic systems orchestration and reliable tool use.",
+                        "authors": ["Synthetic Author A"],
+                        "published_at": "2025-01-10T00:00:00Z",
+                        "date_basis": "published_at",
+                    },
+                    {
+                        "id": "health-check-002",
+                        "source": "synthetic-health-check",
+                        "title": "Synthetic LLM reliability evaluation",
+                        "text": "A synthetic example about provider reliability, evaluation, and bounded timeouts.",
+                        "authors": ["Synthetic Author B"],
+                        "published_at": "2025-02-10T00:00:00Z",
+                        "date_basis": "published_at",
+                    },
+                    {
+                        "id": "health-check-003",
+                        "source": "synthetic-health-check",
+                        "title": "Synthetic database scheduling",
+                        "text": "A synthetic example about database cache scheduling and storage.",
+                        "authors": ["Synthetic Author C"],
+                        "published_at": "2025-03-10T00:00:00Z",
+                        "date_basis": "published_at",
+                    },
+                ]
+                upload_path = ARTIFACT_DIR / "synthetic-research-health-check.jsonl"
+                upload_path.write_text(
+                    "".join(json.dumps(row) + "\n" for row in synthetic_records),
+                    encoding="utf-8",
+                )
+                upload_input = page.locator('input[type="file"]')
+                if upload_input.count() == 0:
+                    raise RuntimeError("research collection uploader is not present")
+                upload_input.first.set_input_files(str(upload_path))
+                page.get_by_text("Evidence collection", exact=True).wait_for(timeout=20_000)
+                page.get_by_role("tab", name="Explainable search").click()
+                query_input = page.get_by_label("Research question or concept")
+                query_input.fill("agentic systems orchestration")
+                page.get_by_text(
+                    "Synthetic agentic systems and orchestration", exact=True
+                ).wait_for(timeout=15_000)
+                interaction = {
+                    "status": "passed",
+                    "scenario": "synthetic JSONL upload and explainable retrieval",
+                    "synthetic_record_count": len(synthetic_records),
+                    "retrieval_result_visible": True,
+                }
+
+            elif app.name == "Agentic AI Authority Simulator":
+                scenario_selector = page.get_by_role(
+                    "combobox", name="Choose an authority scenario"
+                )
+                if scenario_selector.count() == 0:
+                    raise RuntimeError("authority scenario selector is not visible")
+                scenario_selector.click()
+                page.get_by_role(
+                    "option", name="Self-approval attempt"
+                ).click()
+                page.get_by_text("DENY", exact=True).wait_for(timeout=10_000)
+                denial_visible = True
+                scenario_selector.click()
+                page.get_by_role(
+                    "option", name="Valid independently reviewed request"
+                ).click()
+                page.get_by_text("ALLOW", exact=True).wait_for(timeout=10_000)
+                interaction = {
+                    "status": "passed",
+                    "scenario": "synthetic self-approval denial and valid request allow",
+                    "deny_result_visible": denial_visible,
+                    "allow_result_visible": True,
+                }
+
             views = capture_responsive_views(page, app)
             overflows = {
                 key: value["horizontal_overflow_px"]
@@ -350,6 +479,8 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 "final_url": page.url,
                 "responsive": views,
             }
+            if interaction is not None:
+                result["interaction"] = interaction
             if readiness == "title_only":
                 result["reason"] = (
                     "Streamlit document title matches the app, but body text "
@@ -489,11 +620,16 @@ def main() -> int:
         encoding="utf-8",
     )
 
+    interactive_passed = sum(
+        bool(item.get("interaction") and item["interaction"].get("status") == "passed")
+        for item in results
+    )
     print(
         f"Public UI smoke summary: {verified} verified, "
         f"{gated} authentication-gated, {unavailable} unavailable, "
         f"{title_only} title-only rendered, {stale} stale deployments, "
-        f"{len(failures)} failed/overflow."
+        f"{len(failures)} failed/overflow; "
+        f"{interactive_passed} interactive scenario checks passed."
     )
     if gated:
         print(
