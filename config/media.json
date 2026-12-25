@@ -16,9 +16,9 @@
     "fps": 30,
     "font_file": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "font_bold_file": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "background": "0x101827",
-    "panel": "0x1D2A3C",
-    "accent": "0x5EEAD4"
+    "background": "0x111A2E",
+    "panel": "0x172033",
+    "accent": "0xB9F3DD"
   },
   "selection": {
     "content_types": [
