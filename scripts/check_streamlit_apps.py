@@ -372,6 +372,16 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 }
 
             readiness = wait_for_app(page, app)
+            if is_identity_provider_redirect(page.url):
+                views = capture_responsive_views(page, app)
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "authentication_required",
+                    "reason": "identity-provider redirect after app initialization",
+                    "responsive": views,
+                }
+
             if has_application_login_gate(page):
                 views = capture_responsive_views(page, app)
                 print(
@@ -399,11 +409,22 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     raise RuntimeError("offline simulation action is not visible")
                 run_button.first.click(timeout=15_000)
                 app_surface.get_by_text("Simulation outcome", exact=True).wait_for(timeout=15_000)
-                metric_count = app_surface.locator('[data-testid="stMetric"]').count()
-                if metric_count < 4:
+                result_text = app_surface.locator("body").inner_text()
+                metric_labels = [
+                    "Successful",
+                    "Provider failures",
+                    "Blocked by breaker",
+                    "Final breaker state",
+                ]
+                visible_metric_labels = [
+                    label for label in metric_labels if label in result_text
+                ]
+                if len(visible_metric_labels) < 4:
                     raise RuntimeError(
-                        f"offline simulation rendered {metric_count} metrics; expected at least 4"
+                        "offline simulation did not render all result labels; "
+                        f"found {visible_metric_labels!r}"
                     )
+                metric_count = len(visible_metric_labels)
                 interaction = {
                     "status": "passed",
                     "scenario": "default healthy offline simulation",
@@ -475,13 +496,13 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 app_surface.get_by_role(
                     "option", name="Self-approval attempt"
                 ).click()
-                app_surface.get_by_text("DENY", exact=True).wait_for(timeout=10_000)
+                app_surface.get_by_text("DENY", exact=True).first.wait_for(timeout=10_000)
                 denial_visible = True
                 scenario_selector.click()
                 app_surface.get_by_role(
                     "option", name="Valid independently reviewed request"
                 ).click()
-                app_surface.get_by_text("ALLOW", exact=True).wait_for(timeout=10_000)
+                app_surface.get_by_text("ALLOW", exact=True).first.wait_for(timeout=10_000)
                 interaction = {
                     "status": "passed",
                     "scenario": "synthetic self-approval denial and valid request allow",
