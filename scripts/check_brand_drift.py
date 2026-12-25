@@ -57,6 +57,7 @@ def validate_brand(root: Path = ROOT) -> list[str]:
         "font-family:var(--font-body)",
         "background:var(--color-deep)",
         "outline:3px solid var(--color-accent)",
+        "outline-color:var(--color-accent-soft)",
     ):
         if required not in normalized_css:
             errors.append(f"dashboard/styles.css is missing required semantic rule: {required}")
