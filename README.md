@@ -61,3 +61,20 @@ No version or license is asserted here until repository metadata is verified. No
 ## Portfolio presentation
 
 Public-facing portfolio copy follows the [canonical brand system](https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/BRAND_SYSTEM.md). Repository-specific technical terminology, evidence boundaries, and operating instructions remain authoritative here.
+
+
+## Profile claim provenance
+
+The curated [profile claim register](config/profile_claims.json) maps each public-facing engineering claim to its source repository, evidence files, maturity label, and explicit limitation. Run the local contract check with:
+
+```bash
+python scripts/check_profile_claims.py
+```
+
+To verify that every evidence path currently resolves on the source repository's `main` branch:
+
+```bash
+GH_TOKEN=<read-only-public-repository-token> python scripts/check_profile_claims.py --verify-remote
+```
+
+The check validates provenance structure and file existence. It cannot establish that claim wording is semantically true or that local/synthetic evidence represents production behavior; human review remains required.
