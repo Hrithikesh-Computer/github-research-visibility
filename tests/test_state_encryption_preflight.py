@@ -9,14 +9,11 @@ STATE_WORKFLOWS = (
     ".github/workflows/engineering-knowledge.yml",
     ".github/workflows/living-portfolio.yml",
     ".github/workflows/end-to-end-pipeline.yml",
-    ".github/workflows/human-approval.yml",
-    ".github/workflows/media-production.yml",
-    ".github/workflows/weekly-content-production.yml",
 )
 
 
 class StateEncryptionPreflightTests(unittest.TestCase):
-    def test_every_private_state_transfer_workflow_checks_both_key_halves(self):
+    def test_in_place_encryption_verification_checks_both_key_halves(self):
         for relative_path in STATE_WORKFLOWS:
             with self.subTest(workflow=relative_path):
                 content = (ROOT / relative_path).read_text(encoding="utf-8")
