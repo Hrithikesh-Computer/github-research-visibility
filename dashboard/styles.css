@@ -52,3 +52,76 @@ main { width: calc(100% - 220px); }
 
 /* Mint focus indicator keeps keyboard focus visible on the deep navigation surface. */
 aside nav button:focus-visible { outline-color: var(--color-accent-soft); }
+
+
+/* Canonical brand-system alignment: consistent surfaces, controls, and motion. */
+:root {
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --radius-control: .625rem;
+  --radius-card: 1rem;
+  --radius-feature: 1.375rem;
+}
+header {
+  z-index: 5;
+  min-height: 64px;
+  border-bottom-color: var(--color-border);
+  box-shadow: none;
+}
+header b {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-weight: 750;
+}
+aside {
+  background: var(--color-deep);
+  border-right-color: #26344D;
+}
+nav button {
+  border-radius: var(--radius-control);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+nav button.active, nav button:hover {
+  background: #263653;
+  color: var(--color-on-dark);
+}
+article, .card {
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+input, select, .export-actions button, .copy {
+  border-radius: var(--radius-control);
+}
+button.card:hover, .export-actions button:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+.status {
+  border-radius: var(--radius-control);
+  font-weight: 650;
+}
+.status.good { background: #E8F4EE; color: var(--color-success); }
+.status.bad { background: #FDECEC; color: var(--color-danger); }
+.status.pending { background: var(--color-accent-subtle); color: var(--color-accent); }
+.warning {
+  border-radius: var(--radius-card);
+  color: #684500;
+}
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
+}
+aside :focus-visible {
+  outline-color: var(--color-accent-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
