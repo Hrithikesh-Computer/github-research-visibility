@@ -7,6 +7,8 @@ It never discovers, lists, or reads private repositories.
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import json
 import os
 import posixpath
@@ -30,16 +32,38 @@ BADGE_WORKFLOW = re.compile(r"/actions/workflows/([^/?#]+\.ya?ml)/badge\.svg")
 SKIP_WORDS = {"and", "for", "the", "with", "through", "from", "into", "systems", "research"}
 
 
+def retry_delay(headers, attempt: int) -> float:
+    """Return a bounded Retry-After or exponential-backoff delay."""
+    retry_after = (headers or {}).get("Retry-After")
+    if retry_after:
+        try:
+            return min(30.0, max(0.0, float(retry_after)))
+        except (TypeError, ValueError):
+            try:
+                retry_at = parsedate_to_datetime(retry_after)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+                return min(30.0, max(0.0, delay))
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return min(float(2**attempt), 30.0)
+
+
+MAX_GET_ATTEMPTS = 5
+TRANSIENT_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
+
+
 @lru_cache(maxsize=512)
 def request_json(url: str):
-    """Fetch and cache GitHub API GETs; retry only explicit transient rate limits."""
+    """Fetch/cache GitHub GETs with bounded retries for transient failures."""
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         **({"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}),
     }
     request = Request(url, headers=headers)
-    for attempt in range(4):
+    for attempt in range(MAX_GET_ATTEMPTS):
         try:
             with urlopen(request, timeout=20) as response:
                 return json.loads(response.read().decode("utf-8"))
@@ -50,12 +74,12 @@ def request_json(url: str):
             primary_limit = exc.code == 403 and (
                 remaining == "0" or "api rate limit exceeded" in lowered
             ) and "secondary rate limit" not in lowered
-            secondary_limit = (
-                exc.code == 429
-                or (exc.code == 403 and (
+            secondary_limit = exc.code == 429 or (
+                exc.code == 403 and (
                     "secondary rate limit" in lowered or "abuse detection" in lowered
-                ))
+                )
             )
+            retryable = secondary_limit or exc.code in TRANSIENT_HTTP_STATUSES
             if primary_limit:
                 reset = exc.headers.get("X-RateLimit-Reset")
                 if not reset:
@@ -75,23 +99,47 @@ def request_json(url: str):
                         "access to the declared public repositories. "
                         f"Rate limit reset is in approximately {wait_seconds}s."
                     ) from exc
+                if attempt == MAX_GET_ATTEMPTS - 1:
+                    raise ValueError(
+                        "GitHub primary API rate limit remained exhausted "
+                        "after bounded retries."
+                    ) from exc
                 if wait_seconds:
                     time.sleep(wait_seconds)
                 continue
-            if secondary_limit and attempt < 3:
-                time.sleep(min(2 ** (attempt + 1), 12))
+            if retryable and attempt < MAX_GET_ATTEMPTS - 1:
+                delay = retry_delay(exc.headers, attempt)
+                exc.close()
+                time.sleep(delay)
                 continue
             summary = " ".join(detail.split())[:400] or exc.reason
             raise ValueError(
                 f"GitHub API HTTP {exc.code} for {url}: {summary}"
             ) from exc
+        except (URLError, TimeoutError, ConnectionError):
+            if attempt == MAX_GET_ATTEMPTS - 1:
+                raise
+            time.sleep(min(float(2**attempt), 30.0))
 
 
 def request_text(url: str) -> str:
+    """Fetch public raw text with the same bounded transient retry policy."""
     request = Request(url, headers={"User-Agent": "public-ecosystem-quality-gate"})
-    with urlopen(request, timeout=20) as response:
-        return response.read().decode("utf-8")
-
+    for attempt in range(MAX_GET_ATTEMPTS):
+        try:
+            with urlopen(request, timeout=20) as response:
+                return response.read().decode("utf-8")
+        except HTTPError as exc:
+            if exc.code not in TRANSIENT_HTTP_STATUSES or attempt == MAX_GET_ATTEMPTS - 1:
+                raise
+            delay = retry_delay(exc.headers, attempt)
+            exc.close()
+            time.sleep(delay)
+        except (URLError, TimeoutError, ConnectionError):
+            if attempt == MAX_GET_ATTEMPTS - 1:
+                raise
+            time.sleep(min(float(2**attempt), 30.0))
+    raise RuntimeError("Unreachable retry state")
 
 def api_path(repository: str, path: str = "", ref: str | None = None) -> str:
     url = f"{API}/repos/{repository}/contents"

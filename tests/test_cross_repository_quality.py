@@ -230,5 +230,54 @@ class CrossRepositoryQualityTests(unittest.TestCase):
             )
 
 
+    def test_request_json_retries_transient_503_responses(self):
+        quality.request_json.cache_clear()
+        failures = [
+            quality.HTTPError(
+                "https://api.github.com/test/transient",
+                503,
+                "Backend.max_conn reached",
+                Message(),
+                io.BytesIO(b"temporary backend saturation"),
+            )
+            for _ in range(4)
+        ]
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"ok": true}'
+        with (
+            patch.object(quality, "urlopen", side_effect=[*failures, response]) as urlopen,
+            patch.object(quality.time, "sleep") as sleep,
+        ):
+            result = quality.request_json("https://api.github.com/test/transient")
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(urlopen.call_count, 5)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0, 4.0, 8.0])
+        quality.request_json.cache_clear()
+
+    def test_request_text_retries_transient_503_responses(self):
+        failures = [
+            quality.HTTPError(
+                "https://raw.githubusercontent.com/example/repo/main/README.md",
+                503,
+                "Backend.max_conn reached",
+                Message(),
+                io.BytesIO(b"temporary backend saturation"),
+            )
+            for _ in range(4)
+        ]
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"# README"
+        with (
+            patch.object(quality, "urlopen", side_effect=[*failures, response]) as urlopen,
+            patch.object(quality.time, "sleep") as sleep,
+        ):
+            result = quality.request_text(
+                "https://raw.githubusercontent.com/example/repo/main/README.md"
+            )
+        self.assertEqual(result, "# README")
+        self.assertEqual(urlopen.call_count, 5)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0, 4.0, 8.0])
+
+
 if __name__ == "__main__":
     unittest.main()
