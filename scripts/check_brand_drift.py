@@ -52,12 +52,13 @@ def validate_brand(root: Path = ROOT) -> list[str]:
 
     if re.search(r"--color-([a-z-]+)\s*:\s*var\(--color-\1\)", css):
         errors.append("dashboard/styles.css contains a self-referencing color token")
+    normalized_css = re.sub(r"\\s+", "", css)
     for required in (
         "font-family:var(--font-body)",
         "background:var(--color-deep)",
         "outline:3px solid var(--color-accent)",
     ):
-        if required not in css.replace(" ", ""):
+        if required not in normalized_css:
             errors.append(f"dashboard/styles.css is missing required semantic rule: {required}")
 
     expected_media = {
