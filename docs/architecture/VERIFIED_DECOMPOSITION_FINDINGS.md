@@ -1,6 +1,6 @@
 # Verified decomposition findings
 
-**Checked:** 2026-12-21 against current `main` workflow and script files. This supplements ADR-0002 and the repository ownership matrix. It is intentionally specific to the inspected implementation.
+**Checked:** 2026-12-25 against current `main` workflow and script files. This supplements ADR-0002 and the repository ownership matrix. It is intentionally specific to the inspected implementation.
 
 ## Confirmed current workflow ownership and coupling
 
@@ -25,11 +25,17 @@ The workflows use the GitHub Actions concurrency group `private-state-writes` to
 
 Do not assume that reusing the group name preserves the current serialization guarantee.
 
-### 2. Private-state write token has broad workflow exposure
+### 2. Private-state write token is isolated to persistence-only jobs
 
-The media and content workflows check out the private state repository with `STATE_REPOSITORY_WRITE_TOKEN` and `persist-credentials: true`, then run dependency installation, tests, and generator code in the same job. This is a meaningful trust boundary: any compromised dependency or executed code in that job may be able to use the persisted checkout credential.
+**Verified 2026-12-25:** the current workflows do not expose `STATE_REPOSITORY_WRITE_TOKEN` to the content or media generator jobs.
 
-**Required hardening:** split read/generate and write/persist into separate jobs where feasible; use read-only credentials for generation; give a minimal write token only to a small persistence step/job; disable persisted checkout credentials when not needed; pin dependencies and review all third-party actions. Verify that generated content and media cannot control shell commands or Git paths.
+- [`media-production.yml`](../../.github/workflows/media-production.yml): `generate-media` checks out private state with `STATE_REPOSITORY_READ_TOKEN` and `persist-credentials: false`, then installs dependencies, runs tests, and generates media. The separate `persist-media` job checks out private state with `STATE_REPOSITORY_WRITE_TOKEN` and persists the encrypted artifact after revision and archive-path checks.
+- [`weekly-content-production.yml`](../../.github/workflows/weekly-content-production.yml): `generate-drafts` uses the read-only token with persisted credentials disabled; `persist-drafts` is a separate write-token job.
+- [`persistent-ingestion.yml`](../../.github/workflows/persistent-ingestion.yml): `generate-ingestion` uses read-only state access; `persist-ingestion` is a separate write-token job with a durable receipt and source-revision checks.
+
+The earlier statement that write credentials were present during dependency installation and generator execution is stale and should not be used.
+
+**Remaining hardening:** keep the persistence jobs narrowly scoped to artifact validation/decryption, revision checks, path-safe copying, and the required commit/push. Do not add dependency installation, tests, or arbitrary generator code to those jobs. Continue to verify the write token's repository scope and branch protections. Do not remove `persist-credentials: true` unless an alternative push-authentication mechanism is deliberately configured and tested.
 
 ### 3. The integrated pipeline is not the same thing as production runtime
 
