@@ -93,7 +93,10 @@ def read_page_text(page: Page) -> str:
 def has_application_login_gate(page: Page) -> bool:
     """Detect password and identity-provider gates blocking protected app UI."""
     body_text = read_page_text(page)
-    password_input = page.locator('input[type="password"]').count() > 0
+    password_input = any(
+        frame.locator('input[type="password"]').count() > 0
+        for frame in page.frames
+    )
     missing_credentials = any(
         marker in body_text
         for marker in (
@@ -110,6 +113,24 @@ def has_application_login_gate(page: Page) -> bool:
         )
     )
     return missing_credentials or (password_input and interactive_gate)
+
+
+def has_streamlit_signin_prompt(page: Page) -> bool:
+    """Distinguish Streamlit's explicit sign-in screen from a missing app."""
+    return "please sign in to continue" in read_page_text(page)
+
+
+def find_app_frame(page: Page, app: App):
+    """Return the frame that actually renders this app's expected heading."""
+    pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
+    for frame in page.frames:
+        try:
+            body_text = frame.locator("body").inner_text(timeout=2_000)
+        except Exception:
+            body_text = ""
+        if pattern.search(body_text):
+            return frame
+    return page.main_frame
 
 
 def has_streamlit_access_error(page: Page) -> bool:
