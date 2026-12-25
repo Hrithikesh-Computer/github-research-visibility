@@ -50,13 +50,11 @@ jobs:
           STATE_REPOSITORY: ${{ vars.STATE_REPOSITORY }}
           STATE_READ_TOKEN: ${{ secrets.STATE_REPOSITORY_READ_TOKEN }}
           AGE_RECIPIENT: ${{ vars.STATE_ARTIFACT_AGE_RECIPIENT }}
-          AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           set -euo pipefail
           test -n "$STATE_REPOSITORY" || { echo "::error::Set STATE_REPOSITORY."; exit 1; }
           test -n "$STATE_READ_TOKEN" || { echo "::error::Set read-only STATE_REPOSITORY_READ_TOKEN."; exit 1; }
           test -n "$AGE_RECIPIENT" || { echo "::error::Set STATE_ARTIFACT_AGE_RECIPIENT."; exit 1; }
-          test -n "$AGE_IDENTITY" || { echo "::error::Set secret STATE_ARTIFACT_AGE_IDENTITY (age private identity)."; exit 1; }
 
       - name: Check out approval records read-only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -155,7 +153,6 @@ jobs:
           AGE_IDENTITY: ${{ secrets.STATE_ARTIFACT_AGE_IDENTITY }}
         run: |
           set -euo pipefail
-          test -n "$AGE_IDENTITY" || { echo "::error::Set STATE_ARTIFACT_AGE_IDENTITY."; exit 1; }
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends age
           identity="$RUNNER_TEMP/state-artifact-identity.txt"
