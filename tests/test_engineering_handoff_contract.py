@@ -50,6 +50,16 @@ class EngineeringHandoffContractTests(unittest.TestCase):
         required = set(schema["required"])
         self.assertTrue({"handoff_id", "correlation_id", "idempotency_key", "evidence_ids", "payload_ref", "expires_at", "source_state_revision", "payload_sha256", "attempt"} <= required)
 
+    def test_v2_schema_allows_optional_consumer_lease_metadata(self):
+        schema = json.loads((SCHEMAS / "engineering_handoff_v2.schema.json").read_text(encoding="utf-8"))
+        properties = schema["properties"]
+        self.assertEqual(properties["lease_owner"]["type"], "string")
+        self.assertEqual(properties["lease_expires_at"]["format"], "date-time")
+        self.assertEqual(properties["lease_generation"]["type"], "integer")
+        self.assertNotIn("lease_owner", schema["required"])
+        self.assertNotIn("lease_expires_at", schema["required"])
+        self.assertNotIn("lease_generation", schema["required"])
+
     def test_handoff_schema_is_closed_and_draft_2020_12(self):
         schema = json.loads((SCHEMAS / "engineering_handoff_v2.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(schema["$schema"], "https://json-schema.org/draft/2020-12/schema")

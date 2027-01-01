@@ -14,7 +14,7 @@ Each hand-off carries:
 - type, timestamps, expiry, and lifecycle status;
 - an authority ceiling limited to observation, analysis, or proposal;
 - evidence identifiers and a payload reference;
-- a normalized relative payload path, required payload SHA-256 digest, source-state Git revision, and policy reference.
+- a normalized relative payload path, required payload SHA-256 digest, source-state Git revision, and policy reference; optional consumer-lease owner, expiry, and generation metadata.
 
 ## Authority boundary
 
@@ -30,7 +30,7 @@ The scheduled ingestion stage emits an evidence hand-off for engineering analysi
 
 ## Durable FIFO consumption
 
-The private hand-off directory also acts as a durable work ledger. Consumers use the FIFO `validate-next` operation to select the oldest unconsumed `proposed` record for their trusted consumer/type pair. Completed and terminal records are skipped. Consumers transition the selected record from `proposed` to `accepted`, perform the stage work, then transition it to `completed`. The transition is persisted in the same private-state snapshot as the stage output.
+The private hand-off directory also acts as a durable work ledger. Consumers use the FIFO `validate-next` operation to select the oldest unconsumed `proposed` record for their trusted consumer/type pair. Completed and terminal records are skipped. Consumers transition the selected record from `proposed` to `accepted`, perform the stage work, then transition it to `completed`. Optional `lease_owner`, `lease_expires_at`, and `lease_generation` fields record queue-claim metadata; they are not execution authority and do not change the hand-off's L2 ceiling. The transition is persisted in the same private-state snapshot as the stage output.
 
 If a consumer fails before persistence, the durable record remains `proposed` and can be selected by a later scheduled run. Failed records are terminal; retries must create a new linked attempt. This is at-least-once delivery with idempotent identities, not exactly-once processing. See [durable hand-off queue](durable-handoff-queue.md).
 
