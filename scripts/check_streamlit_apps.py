@@ -331,7 +331,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 }
 
             wake_pattern = re.compile(
-                r"(?:yes,\\s*)?get this app back up",
+                r"(?:yes,\s*)?get this app back up",
                 re.IGNORECASE,
             )
             wake_clicked = False
