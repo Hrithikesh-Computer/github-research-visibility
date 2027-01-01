@@ -63,7 +63,7 @@ APPS = (
 )
 
 NAVIGATION_TIMEOUT_MS = 30_000
-APP_READY_TIMEOUT_MS = 60_000
+APP_READY_TIMEOUT_MS = 90_000
 MAX_ATTEMPTS = 2
 RETRY_DELAY_SECONDS = 5
 IDENTITY_PROVIDER_HOSTS = {"accounts.google.com", "login.microsoftonline.com"}
@@ -330,13 +330,33 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     ),
                 }
 
-            wake_button = page.get_by_role(
-                "button",
-                name=re.compile(r"get this app back up", re.IGNORECASE),
+            wake_pattern = re.compile(
+                r"(?:yes,\\s*)?get this app back up",
+                re.IGNORECASE,
             )
-            if wake_button.count() > 0 and wake_button.first.is_visible():
-                print(f"{app.name}: waking sleeping Community Cloud app")
-                wake_button.first.click(timeout=15_000)
+            wake_clicked = False
+            # Community Cloud's wake control has appeared as both a button and
+            # a link/text control. Search the top-level page and every frame.
+            for frame in page.frames:
+                candidates = (
+                    frame.get_by_role("button", name=wake_pattern),
+                    frame.get_by_role("link", name=wake_pattern),
+                    frame.locator("button, a").filter(has_text=wake_pattern),
+                )
+                for candidate in candidates:
+                    try:
+                        if candidate.count() and candidate.first.is_visible():
+                            print(
+                                f"{app.name}: waking sleeping Community Cloud app"
+                            )
+                            candidate.first.click(timeout=15_000)
+                            page.wait_for_timeout(2_000)
+                            wake_clicked = True
+                            break
+                    except Exception:
+                        continue
+                if wake_clicked:
+                    break
 
             if has_streamlit_access_error(page):
                 views = capture_responsive_views(page, app)
