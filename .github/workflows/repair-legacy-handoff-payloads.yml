@@ -45,8 +45,8 @@ jobs:
           first="data/ingestion/operations/payloads/events-7e40236140c289ca61b9d51e3d53ee05c4361d2c3e5408891d5a7eed0a98cc21.jsonl"
           second="data/ingestion/operations/payloads/events-0235e2fb13052647c1f5c544f11dd96a2657656caf6a6b7354d8abd5af2efa5e.jsonl"
           if [ -s "$first" ] && [ -s "$second" ] \
-            && printf '%s  %s\\n' '7e40236140c289ca61b9d51e3d53ee05c4361d2c3e5408891d5a7eed0a98cc21' "$first" | sha256sum --check --status \
-            && printf '%s  %s\\n' '0235e2fb13052647c1f5c544f11dd96a2657656caf6a6b7354d8abd5af2efa5e' "$second" | sha256sum --check --status; then
+            && printf '%s  %s\n' '7e40236140c289ca61b9d51e3d53ee05c4361d2c3e5408891d5a7eed0a98cc21' "$first" | sha256sum --check --status \
+            && printf '%s  %s\n' '0235e2fb13052647c1f5c544f11dd96a2657656caf6a6b7354d8abd5af2efa5e' "$second" | sha256sum --check --status; then
             echo "already_recovered=true" >> "$GITHUB_OUTPUT"
             echo "Both immutable legacy payload snapshots are already present and match their recorded SHA-256 digests. No recovery write is needed." >> "$GITHUB_STEP_SUMMARY"
           else
