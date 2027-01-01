@@ -137,16 +137,18 @@
     "lease_owner": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 128
+      "maxLength": 128,
+      "description": "Optional owner of a short-lived consumer lease; this is queue metadata, not authority."
     },
     "lease_expires_at": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "Optional expiry of a consumer lease."
     },
     "lease_generation": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 3
+      "description": "Optional monotonically increasing lease generation used to reject stale consumers."
     },
     "completed_at": {
       "type": "string",
