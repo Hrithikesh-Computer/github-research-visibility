@@ -895,6 +895,7 @@ def main() -> int:
                     results.append(result)
                     if result["status"] in {
                         "responsive_overflow",
+                        "authentication_required",
                         "access_or_deployment_unavailable",
                         "stale_deployment",
                         "rendered_title_only",
