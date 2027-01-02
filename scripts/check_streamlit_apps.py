@@ -223,6 +223,8 @@ def wait_for_app(page: Page, app: App) -> str:
     timeout_ms = (
         120_000
         if app.name == "Research Intelligence Workspace"
+        else 180_000
+        if app.name == "Agentic AI Authority Simulator"
         else APP_READY_TIMEOUT_MS
     )
     deadline = time.monotonic() + timeout_ms / 1_000
@@ -261,15 +263,23 @@ def wait_for_app(page: Page, app: App) -> str:
                 # Research Intelligence can render its page shell before its
                 # collection controls. Treat the app as ready only when the
                 # uploader is present as well.
-                if (
-                    app.name != "Research Intelligence Workspace"
-                    or re.search(
+                if app.name == "Research Intelligence Workspace":
+                    if not re.search(
                         r"Upload your research collection",
                         body_text,
                         re.IGNORECASE,
+                    ):
+                        continue
+                if app.name == "Agentic AI Authority Simulator":
+                    selector = frame.get_by_role(
+                        "combobox", name="Choose an authority scenario"
                     )
-                ):
-                    return "heading"
+                    try:
+                        if not selector.count() or not selector.first.is_visible():
+                            continue
+                    except Exception:
+                        continue
+                return "heading"
 
             candidates = (
                 frame.locator("h1").filter(has_text=pattern),
@@ -288,6 +298,12 @@ def wait_for_app(page: Page, app: App) -> str:
                                 exact=False,
                             )
                             if not uploader.count() or not uploader.first.is_visible():
+                                continue
+                        if app.name == "Agentic AI Authority Simulator":
+                            selector = frame.get_by_role(
+                                "combobox", name="Choose an authority scenario"
+                            )
+                            if not selector.count() or not selector.first.is_visible():
                                 continue
                         return "heading"
                 except Exception:
@@ -683,8 +699,16 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     raise RuntimeError("research collection uploader is not present")
                 upload_input.first.set_input_files(str(upload_path))
                 app_surface.get_by_text("Evidence collection", exact=True).wait_for(timeout=20_000)
-                app_surface.get_by_role("tab", name="Collection Search").click()
+                collection_tab = app_surface.get_by_role(
+                    "tab", name="Collection Search"
+                )
+                # Streamlit may restore the last selected tab. Do not click an
+                # already-selected tab: it can be visible but not accept clicks
+                # while the frontend is still reconciling its tab state.
+                if collection_tab.get_attribute("aria-selected") != "true":
+                    collection_tab.click(timeout=10_000)
                 query_input = app_surface.get_by_label("Research question or concept")
+                query_input.wait_for(state="visible", timeout=30_000)
                 query_input.fill("agentic systems orchestration")
                 app_surface.get_by_text(
                     "Synthetic agentic systems and orchestration", exact=True
@@ -700,8 +724,13 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 scenario_selector = app_surface.get_by_role(
                     "combobox", name="Choose an authority scenario"
                 )
-                if scenario_selector.count() == 0:
-                    raise RuntimeError("authority scenario selector is not visible")
+                try:
+                    scenario_selector.wait_for(state="visible", timeout=45_000)
+                except Exception as exc:
+                    raise RuntimeError(
+                        "authority scenario selector did not hydrate within "
+                        "the 45-second widget readiness window"
+                    ) from exc
                 scenario_selector.click()
                 app_surface.get_by_role(
                     "option", name="Self-approval attempt"
