@@ -132,6 +132,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "supporting_public_repositories": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[^/]+/[^/]+$"
+      }
     }
   },
   "additionalProperties": false
