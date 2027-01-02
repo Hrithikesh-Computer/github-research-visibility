@@ -729,23 +729,39 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 # inspect every matching node for visibility rather than assuming
                 # a particular HTML tag.
                 result_text = "Synthetic agentic systems and orchestration"
-                result_matches = app_surface.get_by_text(result_text, exact=True)
+                # Streamlit's virtualized dataframe may not expose cell text to
+                # Playwright. The app also publishes the leading result as a
+                # regular accessible caption; assert that stable user-facing
+                # summary first, then retain the cell-text fallback for older
+                # deployments.
+                result_matches = app_surface.get_by_text(
+                    re.compile(
+                        rf"Top-ranked result:\\s*{re.escape(result_text)}",
+                        re.IGNORECASE,
+                    ),
+                    exact=False,
+                )
+                cell_matches = app_surface.get_by_text(result_text, exact=True)
                 result_visible = False
                 result_deadline = time.monotonic() + 20
                 while time.monotonic() < result_deadline and not result_visible:
-                    for match_index in range(result_matches.count()):
-                        candidate = result_matches.nth(match_index)
-                        try:
-                            if candidate.is_visible():
-                                result_visible = True
-                                break
-                        except Exception:
-                            continue
+                    for locator in (result_matches, cell_matches):
+                        for match_index in range(locator.count()):
+                            candidate = locator.nth(match_index)
+                            try:
+                                if candidate.is_visible():
+                                    result_visible = True
+                                    break
+                            except Exception:
+                                continue
+                        if result_visible:
+                            break
                     if not result_visible:
                         page.wait_for_timeout(500)
                 if not result_visible:
                     raise RuntimeError(
-                        "synthetic retrieval result text was not visible after search"
+                        "synthetic retrieval result was not visible in the accessible "
+                        "top-ranked summary or dataframe cell after search"
                     )
                 interaction = {
                     "status": "passed",
