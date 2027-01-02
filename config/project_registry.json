@@ -86,7 +86,7 @@
       "project_kind": "portfolio",
       "status": "published",
       "summary": "The public entry point for four technical pillars: agentic systems and orchestration; LLM infrastructure and provider abstraction; reliability, observability and evaluation; and research intelligence and engineering automation. It also publishes the bounded, early-stage GDI research overview without exposing the private research workspace.",
-      "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/GDI_RESEARCH_OVERVIEW.md",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/EVIDENCE.md",
       "limitations": [
         "Descriptions must remain aligned with canonical project evidence",
         "GDI is an early-stage research programme; no independent validation, novelty, or real-world effectiveness is claimed"
