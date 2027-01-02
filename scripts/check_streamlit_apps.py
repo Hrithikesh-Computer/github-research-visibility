@@ -723,13 +723,30 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 # Streamlit text_input applies the value on Enter; filling alone
                 # leaves the previous empty-query state active.
                 query_input.press("Enter")
-                # Streamlit's virtualized dataframe can keep hidden duplicate
-                # grid cells in the DOM. Assert against a visible table cell so
-                # the smoke test reflects what a visitor can actually see.
-                result_cell = app_surface.locator("td:visible").filter(
-                    has_text="Synthetic agentic systems and orchestration"
-                )
-                result_cell.first.wait_for(state="visible", timeout=15_000)
+                # Streamlit's dataframe DOM differs across frontend releases:
+                # some versions render semantic table cells, others use virtualized
+                # grid divs. Assert against the exact result text and explicitly
+                # inspect every matching node for visibility rather than assuming
+                # a particular HTML tag.
+                result_text = "Synthetic agentic systems and orchestration"
+                result_matches = app_surface.get_by_text(result_text, exact=True)
+                result_visible = False
+                result_deadline = time.monotonic() + 20
+                while time.monotonic() < result_deadline and not result_visible:
+                    for match_index in range(result_matches.count()):
+                        candidate = result_matches.nth(match_index)
+                        try:
+                            if candidate.is_visible():
+                                result_visible = True
+                                break
+                        except Exception:
+                            continue
+                    if not result_visible:
+                        page.wait_for_timeout(500)
+                if not result_visible:
+                    raise RuntimeError(
+                        "synthetic retrieval result text was not visible after search"
+                    )
                 interaction = {
                     "status": "passed",
                     "scenario": "synthetic JSONL upload and explainable retrieval",
