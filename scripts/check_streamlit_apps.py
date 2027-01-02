@@ -146,6 +146,29 @@ def has_streamlit_sleep_prompt(page: Page) -> bool:
     )
 
 
+def click_streamlit_wake_prompt(page: Page) -> bool:
+    """Click the Community Cloud wake control after its sleep screen is rendered."""
+    pattern = re.compile(
+        r"(?:yes,\s*)?get this app back up",
+        re.IGNORECASE,
+    )
+    for frame in page.frames:
+        candidates = (
+            frame.get_by_role("button", name=pattern),
+            frame.get_by_role("link", name=pattern),
+            frame.get_by_text(pattern, exact=False),
+            frame.locator("button, a, [role='button']").filter(has_text=pattern),
+        )
+        for candidate in candidates:
+            try:
+                candidate.first.wait_for(state="visible", timeout=2_000)
+                candidate.first.click(timeout=5_000)
+                return True
+            except Exception:
+                continue
+    return False
+
+
 def has_streamlit_access_error(page: Page) -> bool:
     """Detect Streamlit's anonymous 'not found or no access' screen."""
     title = page.title().lower()
@@ -374,6 +397,15 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     break
 
             if has_streamlit_sleep_prompt(page):
+                # The sleep prompt can render after DOMContentLoaded. Retry the
+                # wake control only after the prompt is visible, not just once
+                # during initial navigation.
+                if not wake_clicked:
+                    wake_clicked = click_streamlit_wake_prompt(page)
+                    print(
+                        f"{app.name}: wake control "
+                        f"{'clicked' if wake_clicked else 'not found/clickable'}"
+                    )
                 # Community Cloud can leave an app asleep even after its wake
                 # prompt is clicked (for example, if the hosted app is paused
                 # or its owner quota is exhausted). Record that accurately as
