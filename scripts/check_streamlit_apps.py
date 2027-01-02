@@ -699,16 +699,24 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     raise RuntimeError("research collection uploader is not present")
                 upload_input.first.set_input_files(str(upload_path))
                 app_surface.get_by_text("Evidence collection", exact=True).wait_for(timeout=20_000)
-                collection_tab = app_surface.get_by_role(
-                    "tab", name="Collection Search"
-                )
-                # Streamlit may restore the last selected tab. Do not click an
-                # already-selected tab: it can be visible but not accept clicks
-                # while the frontend is still reconciling its tab state.
-                if collection_tab.get_attribute("aria-selected") != "true":
-                    collection_tab.click(timeout=10_000)
                 query_input = app_surface.get_by_label("Research question or concept")
-                query_input.wait_for(state="visible", timeout=30_000)
+                # Streamlit tab markup and accessible roles can differ across
+                # frontend releases. The prior role-based lookup produced a
+                # false failure even when the Collection Search tab was visibly
+                # rendered. Prefer the actual search control; only activate the
+                # visible tab label when its content has not hydrated yet.
+                try:
+                    query_input.wait_for(state="visible", timeout=5_000)
+                except PlaywrightTimeoutError:
+                    tab_label = app_surface.get_by_text(
+                        "Collection Search", exact=True
+                    )
+                    if not tab_label.count() or not tab_label.first.is_visible():
+                        raise RuntimeError(
+                            "Collection Search tab label is not visible"
+                        )
+                    tab_label.first.click(timeout=10_000)
+                    query_input.wait_for(state="visible", timeout=30_000)
                 query_input.fill("agentic systems orchestration")
                 app_surface.get_by_text(
                     "Synthetic agentic systems and orchestration", exact=True
