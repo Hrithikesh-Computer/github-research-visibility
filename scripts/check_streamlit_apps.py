@@ -380,7 +380,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     page.wait_for_timeout(1_000)
                 if has_streamlit_sleep_prompt(page):
                     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-                    screenshot = ARTIFACT_DIR / f"{slug(app.name)}-sleeping.png"
+                    screenshot: Path | None = ARTIFACT_DIR / f"{slug(app.name)}-sleeping.png"
                     try:
                         page.screenshot(path=str(screenshot), full_page=True, animations="disabled")
                     except Exception:
