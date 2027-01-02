@@ -124,15 +124,48 @@ def has_streamlit_signin_prompt(page: Page) -> bool:
 
 
 def find_app_frame(page: Page, app: App):
-    """Return the frame that actually renders this app's expected heading."""
+    """Return the frame that renders the app heading and, where relevant, controls."""
     pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
+    uploader_pattern = re.compile(
+        r"Upload your research collection",
+        re.IGNORECASE,
+    )
     for frame in page.frames:
         try:
             body_text = frame.locator("body").inner_text(timeout=2_000)
         except Exception:
             body_text = ""
-        if pattern.search(body_text):
-            return frame
+        heading_visible = bool(pattern.search(body_text))
+        if not heading_visible:
+            for candidate in (
+                frame.locator("h1").filter(has_text=pattern),
+                frame.get_by_role("heading", name=pattern),
+                frame.get_by_text(pattern, exact=False),
+            ):
+                try:
+                    if candidate.count() and candidate.first.is_visible():
+                        heading_visible = True
+                        break
+                except Exception:
+                    continue
+        if not heading_visible:
+            continue
+
+        if app.name == "Research Intelligence Workspace":
+            try:
+                uploader_visible = (
+                    frame.get_by_text(uploader_pattern, exact=False).count() > 0
+                    and frame.get_by_text(uploader_pattern, exact=False).first.is_visible()
+                )
+            except Exception:
+                uploader_visible = False
+            try:
+                file_input_present = frame.locator('input[type="file"]').count() > 0
+            except Exception:
+                file_input_present = False
+            if not uploader_visible and not file_input_present:
+                continue
+        return frame
     return page.main_frame
 
 
