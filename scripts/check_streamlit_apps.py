@@ -213,6 +213,9 @@ def wait_for_app(page: Page, app: App) -> str:
                     ):
                         page.wait_for_timeout(1_000)
                     if not has_streamlit_sleep_prompt(page):
+                        # Start a fresh readiness window after the cold-start
+                        # wait; the pre-wake deadline may already have elapsed.
+                        deadline = time.monotonic() + timeout_ms / 1_000
                         continue
             return "sleeping"
 
