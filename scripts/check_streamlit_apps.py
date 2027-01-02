@@ -38,7 +38,7 @@ APPS = (
     App(
         "Portfolio website",
         "https://my-portfolio-a9ec7.web.app/",
-        "Build AI systems you can inspect, control and trust.",
+        "Reliable AI systems, beyond the model.",
     ),
     App(
         "Possibility Explorer",
@@ -132,6 +132,16 @@ def find_app_frame(page: Page, app: App):
         if pattern.search(body_text):
             return frame
     return page.main_frame
+
+
+
+def has_streamlit_sleep_prompt(page: Page) -> bool:
+    """Detect Community Cloud's inactivity screen after a wake attempt."""
+    body_text = read_page_text(page)
+    return (
+        "this app has gone to sleep due to inactivity" in body_text
+        or "get this app back up" in body_text
+    )
 
 
 def has_streamlit_access_error(page: Page) -> bool:
@@ -341,7 +351,8 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 candidates = (
                     frame.get_by_role("button", name=wake_pattern),
                     frame.get_by_role("link", name=wake_pattern),
-                    frame.locator("button, a").filter(has_text=wake_pattern),
+                    frame.get_by_text(wake_pattern, exact=False),
+                    frame.locator("button, a, [role='button']").filter(has_text=wake_pattern),
                 )
                 for candidate in candidates:
                     try:
@@ -357,6 +368,32 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                         continue
                 if wake_clicked:
                     break
+
+            if has_streamlit_sleep_prompt(page):
+                # Community Cloud can leave an app asleep even after its wake
+                # prompt is clicked (for example, if the hosted app is paused
+                # or its owner quota is exhausted). Record that accurately as
+                # reachable-but-sleeping instead of treating the backup job as
+                # a broken workflow.
+                wake_deadline = time.monotonic() + (15 if wake_clicked else 2)
+                while time.monotonic() < wake_deadline and has_streamlit_sleep_prompt(page):
+                    page.wait_for_timeout(1_000)
+                if has_streamlit_sleep_prompt(page):
+                    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+                    screenshot = ARTIFACT_DIR / f"{slug(app.name)}-sleeping.png"
+                    try:
+                        page.screenshot(path=str(screenshot), full_page=True, animations="disabled")
+                    except Exception:
+                        screenshot = None
+                    return {
+                        "name": app.name,
+                        "url": app.url,
+                        "status": "sleeping",
+                        "reason": "Streamlit Community Cloud is reachable but the app remains asleep after the wake attempt.",
+                        "wake_prompt_detected": True,
+                        "wake_clicked": wake_clicked,
+                        "screenshot": str(screenshot) if screenshot else None,
+                    }
 
             if has_streamlit_access_error(page):
                 views = capture_responsive_views(page, app)
@@ -690,6 +727,7 @@ def main() -> int:
     )
     title_only = sum(item["status"] == "rendered_title_only" for item in results)
     stale = sum(item["status"] == "stale_deployment" for item in results)
+    sleeping = sum(item["status"] == "sleeping" for item in results)
     report = {
         "schema_version": 1,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -700,6 +738,7 @@ def main() -> int:
             "access_or_deployment_unavailable": unavailable,
             "rendered_title_only": title_only,
             "stale_deployment": stale,
+            "sleeping": sleeping,
             "failed_or_overflow": len(failures),
         },
         "results": results,
@@ -714,7 +753,7 @@ def main() -> int:
         f"Public UI smoke summary: {verified} verified, "
         f"{gated} authentication-gated, {unavailable} unavailable, "
         f"{title_only} title-only rendered, {stale} stale deployments, "
-        f"{len(failures)} failed/overflow; "
+        f"{sleeping} sleeping, {len(failures)} failed/overflow; "
         f"{interactive_passed} interactive scenario checks passed."
     )
     if gated:
