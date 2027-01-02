@@ -377,7 +377,9 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 # or its owner quota is exhausted). Record that accurately as
                 # reachable-but-sleeping instead of treating the backup job as
                 # a broken workflow.
-                wake_deadline = time.monotonic() + (15 if wake_clicked else 2)
+                # Community Cloud cold starts can exceed a short retry window.
+                # Keep the job bounded, but allow two minutes after an explicit wake.
+                wake_deadline = time.monotonic() + (120 if wake_clicked else 2)
                 while time.monotonic() < wake_deadline and has_streamlit_sleep_prompt(page):
                     page.wait_for_timeout(1_000)
                 if has_streamlit_sleep_prompt(page):
