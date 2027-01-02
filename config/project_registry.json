@@ -25,22 +25,6 @@
       ]
     },
     {
-      "project_id": "governed-delegated-intelligence",
-      "name": "Governed Delegated Intelligence (GDI)",
-      "repository": "Hrithikesh-Computer/Hrithikesh-Computer",
-      "visibility": "public",
-      "project_kind": "research-programme",
-      "status": "active-research",
-      "summary": "An early-stage research programme examining how authority is granted, delegated, constrained, challenged, and reviewed for consequential inter-agent interventions. The public overview states a candidate research question, conceptual distinctions, proposed B0/B1 evaluation, related-work overlap, and explicit non-claims.",
-      "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/GDI_RESEARCH_OVERVIEW.md",
-      "limitations": [
-        "Research question and protocol are under development; no independent validation is claimed",
-        "No novelty claim for consent-aware autonomy, delegated authority, or ALLOW/DENY/REFER",
-        "Synthetic conformance would not establish ethical correctness, legal validity, or real-world effectiveness",
-        "Detailed working research materials remain in a separate private repository"
-      ]
-    },
-    {
       "project_id": "llm-api-resilience",
       "name": "LLM Infrastructure and Provider Abstraction",
       "repository": "Hrithikesh-Computer/llm-api-resilience",
@@ -101,10 +85,11 @@
       "visibility": "public",
       "project_kind": "portfolio",
       "status": "published",
-      "summary": "The public entry point for four technical pillars: agentic systems and orchestration; LLM infrastructure and provider abstraction; reliability, observability and evaluation; and research intelligence and engineering automation.",
-      "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer",
+      "summary": "The public entry point for four technical pillars: agentic systems and orchestration; LLM infrastructure and provider abstraction; reliability, observability and evaluation; and research intelligence and engineering automation. It also publishes the bounded, early-stage GDI research overview without exposing the private research workspace.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/GDI_RESEARCH_OVERVIEW.md",
       "limitations": [
-        "Descriptions must remain aligned with canonical project evidence"
+        "Descriptions must remain aligned with canonical project evidence",
+        "GDI is an early-stage research programme; no independent validation, novelty, or real-world effectiveness is claimed"
       ]
     },
     {
