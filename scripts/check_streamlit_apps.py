@@ -602,8 +602,17 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 run_button = app_surface.get_by_role(
                     "button", name=re.compile(r"run offline simulation", re.IGNORECASE)
                 )
-                if run_button.count() == 0:
-                    raise RuntimeError("offline simulation action is not visible")
+                # The page shell can render before Streamlit finishes
+                # hydrating its widgets after a cold start. Wait for the
+                # deterministic offline action rather than treating the shell
+                # as an interactive app.
+                try:
+                    run_button.first.wait_for(state="visible", timeout=45_000)
+                except Exception as exc:
+                    raise RuntimeError(
+                        "offline simulation action did not become visible "
+                        "within the 45-second widget hydration window"
+                    ) from exc
                 run_button.first.click(timeout=15_000)
                 app_surface.get_by_text("Simulation outcome", exact=True).wait_for(timeout=15_000)
                 # Streamlit reruns the script after a button click. Reacquire the
@@ -674,7 +683,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     raise RuntimeError("research collection uploader is not present")
                 upload_input.first.set_input_files(str(upload_path))
                 app_surface.get_by_text("Evidence collection", exact=True).wait_for(timeout=20_000)
-                app_surface.get_by_role("tab", name="Explainable search").click()
+                app_surface.get_by_role("tab", name="Collection Search").click()
                 query_input = app_surface.get_by_label("Research question or concept")
                 query_input.fill("agentic systems orchestration")
                 app_surface.get_by_text(
