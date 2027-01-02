@@ -736,7 +736,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 # deployments.
                 result_matches = app_surface.get_by_text(
                     re.compile(
-                        rf"Top-ranked result:\\s*{re.escape(result_text)}",
+                        rf"Top-ranked result:\s*{re.escape(result_text)}",
                         re.IGNORECASE,
                     ),
                     exact=False,
