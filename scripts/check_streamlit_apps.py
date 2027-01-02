@@ -723,9 +723,13 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 # Streamlit text_input applies the value on Enter; filling alone
                 # leaves the previous empty-query state active.
                 query_input.press("Enter")
-                app_surface.get_by_text(
-                    "Synthetic agentic systems and orchestration", exact=True
-                ).wait_for(timeout=15_000)
+                # Streamlit's virtualized dataframe can keep hidden duplicate
+                # grid cells in the DOM. Assert against a visible table cell so
+                # the smoke test reflects what a visitor can actually see.
+                result_cell = app_surface.locator("td:visible").filter(
+                    has_text="Synthetic agentic systems and orchestration"
+                )
+                result_cell.first.wait_for(state="visible", timeout=15_000)
                 interaction = {
                     "status": "passed",
                     "scenario": "synthetic JSONL upload and explainable retrieval",
