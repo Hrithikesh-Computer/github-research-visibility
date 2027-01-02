@@ -58,8 +58,10 @@ jobs:
         run: |
           set -euo pipefail
           go install filippo.io/age/cmd/...@v1.4.0
+          go install filippo.io/age/extra/age-plugin-pq@v1.3.2
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
           age --version | grep -F "1.4.0"
+          command -v age-plugin-pq
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -146,8 +148,10 @@ jobs:
         run: |
           set -euo pipefail
           go install filippo.io/age/cmd/...@v1.4.0
+          go install filippo.io/age/extra/age-plugin-pq@v1.3.2
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
           age --version | grep -F "1.4.0"
+          command -v age-plugin-pq
 
       - name: Decrypt content state in persistence job
         env:

@@ -720,6 +720,9 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                     tab_label.first.click(timeout=10_000)
                     query_input.wait_for(state="visible", timeout=30_000)
                 query_input.fill("agentic systems orchestration")
+                # Streamlit text_input applies the value on Enter; filling alone
+                # leaves the previous empty-query state active.
+                query_input.press("Enter")
                 app_surface.get_by_text(
                     "Synthetic agentic systems and orchestration", exact=True
                 ).wait_for(timeout=15_000)
