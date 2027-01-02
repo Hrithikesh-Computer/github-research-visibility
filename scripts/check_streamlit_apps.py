@@ -708,13 +708,15 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 try:
                     query_input.wait_for(state="visible", timeout=5_000)
                 except PlaywrightTimeoutError:
-                    tab_label = app_surface.get_by_text(
-                        "Collection Search", exact=True
-                    )
+                    # The deployed Streamlit app currently labels this tab
+                    # "Search" (the sibling tab is "Collection"). Prefer its
+                    # semantic tab role, then fall back to the exact visible
+                    # label used by Streamlit's rendered markup.
+                    tab_label = app_surface.get_by_role("tab", name="Search")
+                    if not tab_label.count():
+                        tab_label = app_surface.get_by_text("Search", exact=True)
                     if not tab_label.count() or not tab_label.first.is_visible():
-                        raise RuntimeError(
-                            "Collection Search tab label is not visible"
-                        )
+                        raise RuntimeError("Search tab label is not visible")
                     tab_label.first.click(timeout=10_000)
                     query_input.wait_for(state="visible", timeout=30_000)
                 query_input.fill("agentic systems orchestration")
@@ -893,6 +895,7 @@ def main() -> int:
                     results.append(result)
                     if result["status"] in {
                         "responsive_overflow",
+                        "authentication_required",
                         "access_or_deployment_unavailable",
                         "stale_deployment",
                         "rendered_title_only",
