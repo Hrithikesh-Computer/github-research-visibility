@@ -25,6 +25,22 @@
       ]
     },
     {
+      "project_id": "governed-delegated-intelligence",
+      "name": "Governed Delegated Intelligence (GDI)",
+      "repository": "Hrithikesh-Computer/Hrithikesh-Computer",
+      "visibility": "public",
+      "project_kind": "research-programme",
+      "status": "active-research",
+      "summary": "An early-stage research programme examining how authority is granted, delegated, constrained, challenged, and reviewed for consequential inter-agent interventions. The public overview states a candidate research question, conceptual distinctions, proposed B0/B1 evaluation, related-work overlap, and explicit non-claims.",
+      "evidence_url": "https://github.com/Hrithikesh-Computer/Hrithikesh-Computer/blob/main/docs/GDI_RESEARCH_OVERVIEW.md",
+      "limitations": [
+        "Research question and protocol are under development; no independent validation is claimed",
+        "No novelty claim for consent-aware autonomy, delegated authority, or ALLOW/DENY/REFER",
+        "Synthetic conformance would not establish ethical correctness, legal validity, or real-world effectiveness",
+        "Detailed working research materials remain in a separate private repository"
+      ]
+    },
+    {
       "project_id": "llm-api-resilience",
       "name": "LLM Infrastructure and Provider Abstraction",
       "repository": "Hrithikesh-Computer/llm-api-resilience",
