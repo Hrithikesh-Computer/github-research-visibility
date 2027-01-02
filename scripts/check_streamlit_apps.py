@@ -185,21 +185,55 @@ def has_live_feature_lock(page: Page) -> bool:
 
 
 def wait_for_app(page: Page, app: App) -> str:
-    """Wait for the app heading in the top-level page or an embedded frame."""
+    """Wait for the app's meaningful first-screen controls, not just its title."""
     pattern = re.compile(re.escape(app.expected_heading), re.IGNORECASE)
-    deadline = time.monotonic() + APP_READY_TIMEOUT_MS / 1_000
+    timeout_ms = (
+        120_000
+        if app.name == "Research Intelligence Workspace"
+        else APP_READY_TIMEOUT_MS
+    )
+    deadline = time.monotonic() + timeout_ms / 1_000
     title_seen = False
+    wake_attempted = False
 
     while time.monotonic() < deadline:
         if has_streamlit_sleep_prompt(page):
+            if not wake_attempted:
+                wake_attempted = True
+                clicked = click_streamlit_wake_prompt(page)
+                print(
+                    f"{app.name}: wake control "
+                    f"{'clicked' if clicked else 'not found/clickable'}"
+                )
+                if clicked:
+                    wake_deadline = time.monotonic() + 120
+                    while (
+                        time.monotonic() < wake_deadline
+                        and has_streamlit_sleep_prompt(page)
+                    ):
+                        page.wait_for_timeout(1_000)
+                    if not has_streamlit_sleep_prompt(page):
+                        continue
             return "sleeping"
+
         for frame in page.frames:
             try:
                 body_text = frame.locator("body").inner_text(timeout=1_500)
             except Exception:
                 body_text = ""
             if pattern.search(body_text):
-                return "heading"
+                # Research Intelligence can render its page shell before its
+                # collection controls. Treat the app as ready only when the
+                # uploader is present as well.
+                if (
+                    app.name != "Research Intelligence Workspace"
+                    or re.search(
+                        r"Upload your research collection",
+                        body_text,
+                        re.IGNORECASE,
+                    )
+                ):
+                    return "heading"
 
             candidates = (
                 frame.locator("h1").filter(has_text=pattern),
@@ -209,6 +243,16 @@ def wait_for_app(page: Page, app: App) -> str:
             for candidate in candidates:
                 try:
                     if candidate.count() and candidate.first.is_visible():
+                        if app.name == "Research Intelligence Workspace":
+                            uploader = frame.get_by_text(
+                                re.compile(
+                                    r"Upload your research collection",
+                                    re.IGNORECASE,
+                                ),
+                                exact=False,
+                            )
+                            if not uploader.count() or not uploader.first.is_visible():
+                                continue
                         return "heading"
                 except Exception:
                     continue
@@ -222,7 +266,6 @@ def wait_for_app(page: Page, app: App) -> str:
     raise PlaywrightTimeoutError(
         f"expected app heading was not rendered: {app.expected_heading!r}"
     )
-
 
 def has_legacy_app_title(page: Page, app: App) -> bool:
     """Detect a hosted app that is still serving a retired title."""
@@ -490,6 +533,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                         "asleep after the wake attempt."
                     ),
                     "wake_prompt_detected": True,
+                    "wake_control_rechecked": True,
                     "screenshot": str(screenshot) if screenshot else None,
                 }
             if is_identity_provider_redirect(page.url):
@@ -664,7 +708,10 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 result["interaction"] = interaction
             if readiness == "title_only":
                 result["reason"] = (
-                    "Streamlit document title matches the app, but body text "
+                    "The Streamlit app title rendered, but its required first-screen "
+                    "controls did not become available; review the captured screenshots."
+                    if app.name == "Research Intelligence Workspace"
+                    else "Streamlit document title matches the app, but body text "
                     "selectors were unavailable; review the captured screenshots."
                 )
             if has_live_feature_lock(page):
