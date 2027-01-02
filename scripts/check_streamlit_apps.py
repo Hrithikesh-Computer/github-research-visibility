@@ -166,6 +166,8 @@ def wait_for_app(page: Page, app: App) -> str:
     title_seen = False
 
     while time.monotonic() < deadline:
+        if has_streamlit_sleep_prompt(page):
+            return "sleeping"
         for frame in page.frames:
             try:
                 body_text = frame.locator("body").inner_text(timeout=1_500)
@@ -430,6 +432,30 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
                 }
 
             readiness = wait_for_app(page, app)
+            if readiness == "sleeping":
+                ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+                screenshot: Path | None = (
+                    ARTIFACT_DIR / f"{slug(app.name)}-sleeping.png"
+                )
+                try:
+                    page.screenshot(
+                        path=str(screenshot),
+                        full_page=True,
+                        animations="disabled",
+                    )
+                except Exception:
+                    screenshot = None
+                return {
+                    "name": app.name,
+                    "url": app.url,
+                    "status": "sleeping",
+                    "reason": (
+                        "Streamlit Community Cloud is reachable but remains "
+                        "asleep after the wake attempt."
+                    ),
+                    "wake_prompt_detected": True,
+                    "screenshot": str(screenshot) if screenshot else None,
+                }
             if is_identity_provider_redirect(page.url):
                 views = capture_responsive_views(page, app)
                 return {
