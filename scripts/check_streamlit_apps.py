@@ -434,7 +434,7 @@ def visit_app(browser: Browser, app: App) -> dict[str, object]:
             readiness = wait_for_app(page, app)
             if readiness == "sleeping":
                 ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-                screenshot: Path | None = (
+                screenshot = (
                     ARTIFACT_DIR / f"{slug(app.name)}-sleeping.png"
                 )
                 try:
