@@ -53,7 +53,9 @@ APPS = (
     App(
         "Research Intelligence Workspace",
         "https://research-intelligence-lab.streamlit.app/",
-        "Research Intelligence Workspace",
+        # The deployed app's visible h1 is "Research Intelligence"; "Workspace"
+        # is the internal project label, not the rendered page heading.
+        "Research Intelligence",
     ),
     App(
         "Agentic AI Authority Simulator",
